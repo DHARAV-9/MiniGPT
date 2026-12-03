@@ -1,0 +1,17 @@
+# Environments & Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Data & checkpoints
+data/raw/
+data/processed/
+checkpoints/
+
+# OS
+.DS_Store

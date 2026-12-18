@@ -1,4 +1,4 @@
-# MiniGPT Stage 4 Results
+# MiniGPT Stage 4–5 Results
 
 ## Training run
 
@@ -18,14 +18,56 @@ CUDA and MPS were both unavailable. Throughput is total training tokens
 (`2000 × 32 × 128`) divided by elapsed wall-clock time, including periodic
 validation.
 
-The validation loss improved throughout the measured run and was still falling at
-step 2,000. The run did not reach the small-config target of 1.65; the result is
-from the smaller tiny model and is not a substitute for a full small run.
+At the time of the char run, no reusable training CLI was present, so it used a
+temporary inline driver with the documented tiny config and schedule. The repository
+now has `minigpt.train`; its CLI, evaluation, and checkpoint-resume behavior are
+covered by tests. The validation loss improved throughout the measured run and was
+still falling at step 2,000. The run did not reach the small-config target of 1.65;
+the result is from the smaller tiny model and is not a substitute for a full small
+run.
 
 ![Measured tiny training and validation loss](../docs/loss_curve.png)
 
 The raw measurements are in [`../logs/metrics.csv`](../logs/metrics.csv). The best
 validation step in this run was 2,000.
+
+## Character versus BPE
+
+Both tiny runs used the same TinyShakespeare 90/10 split, seed, architecture size,
+and 2,000 optimizer steps. BPE was fit on the training split only with a 4,096-token
+vocabulary. The table reports validation loss in each tokenizer's native token
+units and bits per character (BPC) for a fair comparison. Validation metrics below
+were measured over 100 batches; token-level losses and perplexities are not
+comparable between tokenizers.
+
+| Tokenizer | Vocabulary | Final train loss | Val loss (100 batches) | Val BPC | Perplexity (token units) |
+|---|---:|---:|---:|---:|---:|
+| Character | 65 | 1.810759 | 1.932602 | 2.788156 | 6.907463 |
+| Byte-level BPE | 4,096 | 4.1058 | 4.574976 | 2.273771 | 97.025755 |
+
+BPE required fewer token positions to encode the validation text and achieved lower
+measured BPC in this run. Generated BPE text had recognizable names and line
+structure, though it still contained grammatical errors. The BPE run's metrics are
+in [`../logs/metrics_bpe.csv`](../logs/metrics_bpe.csv); its generated sample is
+[`sample_bpe.txt`](sample_bpe.txt).
+
+![BPE tiny training and validation loss](../docs/bpe_loss_curve.png)
+
+## Attention and cache benchmarks
+
+The benchmark scripts were run on the same Apple M4 Pro CPU, not a GPU. Results are
+forward attention tokens/sec for batch 4, sequence length 128, and 50 iterations;
+generation tokens/sec uses a tiny model, 32 prompt tokens, and 128 new greedy tokens.
+These are local measurements and should not be read as GPU throughput claims.
+
+| Benchmark | Manual/uncached | SDPA/cached | Relative speed |
+|---|---:|---:|---:|
+| Attention forward | 628,524.85 tokens/s | 843,471.74 tokens/s | 1.342x SDPA |
+| Greedy generation | 1,393.38 tokens/s | 2,234.53 tokens/s | 1.604x KV cache |
+
+The default configs enable SDPA. The small preset selects bfloat16, and the trainer
+uses CUDA autocast for bfloat16 or scaled float16. GPU execution could not be
+benchmarked or confirmed on this host.
 
 ## Generated samples
 
@@ -104,9 +146,8 @@ all comparisons stopped after only 30 steps. Full measurements are in
 
 ## Small run status
 
-The requested full `small` training was not run: this machine has no GPU, and the
-project does not yet contain `minigpt.train` or a reusable training/evaluation
-entry point. After Stage 3 provides that module, the Colab command is:
+The requested full `small` training was not run because this machine has no GPU.
+The training CLI is now available; the Colab commands are:
 
 ```bash
 python scripts/prepare_data.py --input data/raw/input.txt --tokenizer char

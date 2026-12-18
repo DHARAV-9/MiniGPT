@@ -8,7 +8,7 @@ from torch import nn
 from minigpt.config import GPTConfig
 from minigpt.model.attention import CausalSelfAttention
 from minigpt.model.mlp import FeedForward
-from minigpt.model.norm import RMSNorm
+from minigpt.norms import RMSNorm
 
 
 class TransformerBlock(nn.Module):

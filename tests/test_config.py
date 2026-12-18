@@ -34,6 +34,7 @@ def test_default_config_is_valid() -> None:
         ("tiny.yaml", 4, 4, 128, 128),
         ("small.yaml", 6, 6, 384, 256),
         ("medium.yaml", 12, 12, 768, 512),
+        ("tiny_bpe.yaml", 4, 4, 128, 128),
     ],
 )
 def test_load_preset_yaml_configs(
@@ -49,6 +50,9 @@ def test_load_preset_yaml_configs(
     assert cfg.model.n_embd == n_embd
     assert cfg.model.block_size == block_size
     assert cfg.model.n_embd % cfg.model.n_head == 0
+    if name == "tiny_bpe.yaml":
+        assert cfg.data.tokenizer == "bpe"
+        assert cfg.data.bpe_vocab_size == 4096
 
 
 def test_gpt_config_divisibility_validation() -> None:

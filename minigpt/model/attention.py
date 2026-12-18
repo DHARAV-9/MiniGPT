@@ -9,6 +9,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from minigpt.config import GPTConfig
+from minigpt.rotary import apply_rope
 
 
 class CausalSelfAttention(nn.Module):
@@ -36,26 +37,6 @@ class CausalSelfAttention(nn.Module):
         output, _ = self.forward_with_cache(x)
         return output
 
-    def _apply_rope(
-        self, q: torch.Tensor, k: torch.Tensor, offset: int
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        """Apply rotary position embeddings to q/k: [B, H, T, D]."""
-        seq_len = q.size(-2)
-        freq_indices = torch.arange(0, self.head_dim, 2, device=q.device, dtype=torch.float32)
-        inverse_freq = self.rope_base ** (-freq_indices / self.head_dim)
-        positions = torch.arange(offset, offset + seq_len, device=q.device, dtype=torch.float32)
-        angles = positions[:, None] * inverse_freq[None, :]
-        cos = angles.cos().to(dtype=q.dtype)[None, None, :, :]
-        sin = angles.sin().to(dtype=q.dtype)[None, None, :, :]
-
-        def rotate(value: torch.Tensor) -> torch.Tensor:
-            even, odd = value[..., 0::2], value[..., 1::2]
-            rotated_even = even * cos - odd * sin
-            rotated_odd = even * sin + odd * cos
-            return torch.stack((rotated_even, rotated_odd), dim=-1).flatten(-2)
-
-        return rotate(q), rotate(k)
-
     def forward_with_cache(
         self,
         x: torch.Tensor,
@@ -73,7 +54,7 @@ class CausalSelfAttention(nn.Module):
             past_k, past_v = past_key_value
             past_len = past_k.size(-2)
         if self.use_rope:
-            q, k = self._apply_rope(q, k, past_len)
+            q, k = apply_rope(q, k, past_len, self.rope_base)
         if past_key_value is not None:
             k = torch.cat((past_k, k), dim=-2)
             v = torch.cat((past_v, v), dim=-2)

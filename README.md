@@ -12,6 +12,7 @@ A small GPT-style (decoder-only) transformer built from scratch in PyTorch. Trai
 - [Quickstart](#quickstart)
 - [Training](#training)
 - [Generating Text](#generating-text)
+- [Web Demo](#web-demo)
 - [Model Configurations](#model-configurations)
 - [Results](#results)
 - [Testing](#testing)
@@ -24,11 +25,12 @@ A small GPT-style (decoder-only) transformer built from scratch in PyTorch. Trai
 ## Features
 
 - Causal multi-head self-attention, MLP, residual connections, and pre-LayerNorm, all written by hand
-- Character-level tokenizer (BPE planned)
+- Character-level tokenizer and optional byte-level BPE tokenizer
 - Config-driven model sizes: `tiny`, `small`, `medium`
 - Training loop with AdamW, warmup + cosine LR schedule, gradient clipping, mixed precision, and gradient accumulation
 - Checkpointing and resume, so it works on free Colab/Kaggle sessions
 - Text generation with temperature, top-k, and top-p sampling
+- KV-cached generation, optional RoPE/RMSNorm variants, and a Gradio demo
 - Test suite covering shapes, causality, tokenizer, and overfitting a single batch
 
 ## How It Works
@@ -54,7 +56,7 @@ minigpt/
 ├── TRD.md
 ├── PRT.md
 ├── requirements.txt
-├── configs/            # tiny.yaml, small.yaml, medium.yaml
+├── configs/            # tiny, tiny_bpe, small, medium
 ├── data/
 │   ├── raw/            # put your .txt here
 │   └── processed/      # train.bin, val.bin, tokenizer.json
@@ -62,15 +64,20 @@ minigpt/
 │   ├── config.py
 │   ├── tokenizer.py
 │   ├── dataset.py
-│   ├── model/          # attention.py, mlp.py, block.py, gpt.py
+│   ├── model/          # attention.py, mlp.py, block.py, gpt.py, bigram.py
+│   ├── generation.py   # shared sampling and KV-cache generation
+│   ├── norms.py        # optional RMSNorm
+│   ├── rotary.py       # optional RoPE helper
 │   ├── train.py
 │   ├── evaluate.py
 │   ├── generate.py
 │   └── utils.py
-├── scripts/
-│   └── prepare_data.py
+├── scripts/            # data prep, plots, ablations, benchmarks, HF export
+├── app.py              # optional Gradio demo
 ├── tests/
 ├── notebooks/
+├── results/            # measured results and PRT feature status
+├── .github/workflows/  # CPU CI
 └── checkpoints/        # saved models (git-ignored)
 ```
 
@@ -85,13 +92,19 @@ minigpt/
 ### 2. Install
 
 ```bash
-git clone https://github.com/<your-username>/minigpt.git
-cd minigpt
+git clone https://github.com/DHARAV-9/MiniGPT.git
+cd MiniGPT
 
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 
 pip install -r requirements.txt
+```
+
+Optional tokenizer, demo, and export dependencies:
+
+```bash
+pip install -e '.[bpe,demo,export]'
 ```
 
 ### 3. Get data
@@ -110,7 +123,18 @@ curl -o data/raw/input.txt \
 python scripts/prepare_data.py --input data/raw/input.txt --tokenizer char
 ```
 
-This splits the text 90/10 into train and validation sets, builds the vocabulary, and writes `data/processed/`.
+This splits the text 90/10 into train and validation sets, fits the vocabulary on
+the training split only, and writes `data/processed/`.
+
+To use byte-level BPE, install the `bpe` extra and prepare into a separate directory:
+
+```bash
+python scripts/prepare_data.py --input data/raw/input.txt --tokenizer bpe \
+  --vocab_size 4096 --out_dir data/processed_bpe
+python -m minigpt.train --config configs/tiny_bpe.yaml
+```
+
+Select that directory and tokenizer in a config, for example `configs/tiny_bpe.yaml`.
 
 ### 5. Train
 
@@ -127,6 +151,12 @@ python -m minigpt.generate \
   --max_new_tokens 300 \
   --temperature 0.8 \
   --top_k 40
+```
+
+Evaluate a checkpoint:
+
+```bash
+python -m minigpt.evaluate --checkpoint checkpoints/best.pt --split val
 ```
 
 ## Training
@@ -171,6 +201,16 @@ During training you will see train and validation loss, plus a short generated s
 | `--top_p` | Nucleus sampling threshold | 0.9 to 1.0 |
 | `--seed` | For reproducible output | 1337 |
 
+### Web demo
+
+Install the demo extra, then run the Gradio app. It lists `.pt` files in
+`checkpoints/` for the checkpoint dropdown.
+
+```bash
+pip install -e '.[demo]'
+python app.py
+```
+
 ## Model Configurations
 
 | Config | Layers | Heads | d_model | Context | Params | Hardware |
@@ -183,11 +223,16 @@ During training you will see train and validation loss, plus a short generated s
 Measured locally on TinyShakespeare with the `tiny` config (CPU only; MPS and CUDA
 were unavailable). This is a 2,000-step fallback run, not the requested full `small`
 run; see [`results/RESULTS.md`](results/RESULTS.md) for the hardware, training time,
-ablation measurements, and generated samples.
+ablation measurements, tokenizer comparison, and generated samples. Char and BPE
+token losses use different token units; compare bits-per-character instead.
 
 | Config | Dataset | Steps | Train loss | Val loss | Perplexity |
 |---|---|---:|---:|---:|---:|
 | tiny | TinyShakespeare (char) | 2,000 | 1.8108 | 1.9239 | 6.8475 |
+| tiny-bpe | TinyShakespeare (BPE) | 2,000 | 4.1058 | 4.5750 | 97.0258 |
+
+Validation bits per character over 100 batches: **2.7882 (char)** and **2.2738
+(BPE)**. Token-level losses and perplexities are not directly comparable.
 
 **Loss curve:**
 
@@ -205,9 +250,8 @@ Nome of the compe the cordy: yell my may be me
 This geart and you, me not and is of of You mides
 ```
 
-Tiny did not reach the small-config validation-loss target; the full small run was
-not performed because this environment has no GPU and the reusable training CLI is
-not present yet.
+Tiny did not reach the small-config validation-loss target. The full small run was
+not performed because this environment has no GPU.
 
 ## Testing
 
@@ -223,27 +267,30 @@ The suite checks:
 - Manual attention matches PyTorch's `scaled_dot_product_attention`
 - Initial loss is close to `ln(vocab_size)`
 - The model can overfit a single small batch
-- Checkpoint save and resume
+- Checkpoint save, resume, and evaluation
+- BPE training and serialization
+- Cached/uncached greedy generation parity
+- Optional RoPE/RMSNorm shape and causality checks
 
 Run these before any long training job. They catch most wiring bugs early.
 
 ## Roadmap
 
 - [x] Project design docs
-- [ ] Data pipeline and character tokenizer
-- [ ] Bigram baseline
-- [ ] Transformer model (attention, MLP, blocks, GPT)
-- [ ] Training loop, checkpointing, evaluation
-- [ ] Generation CLI
-- [ ] Test suite and results report
-- [ ] BPE tokenizer
-- [ ] Mixed precision and fused attention (SDPA)
-- [ ] Ablation experiments (layers, heads, context, dropout)
-- [ ] Gradio web demo
-- [ ] KV cache for fast inference
-- [ ] RoPE and RMSNorm
-- [ ] LoRA fine-tuning of a pretrained model
-- [ ] Hugging Face export
+- [x] Data pipeline and character tokenizer
+- [x] Bigram baseline
+- [x] Transformer model (attention, MLP, blocks, GPT)
+- [x] Training loop, checkpointing, evaluation
+- [x] Generation CLI
+- [x] Test suite and measured results report
+- [x] BPE tokenizer
+- [x] Mixed precision and fused attention (SDPA; GPU run still unverified here)
+- [x] Ablation experiments (layers, heads, context, dropout, width)
+- [x] Gradio web demo
+- [x] KV cache for fast inference
+- [x] RoPE and RMSNorm
+- [ ] LoRA fine-tuning of a pretrained model (not implemented)
+- [x] Hugging Face export
 
 ## Documentation
 
@@ -251,6 +298,8 @@ Run these before any long training job. They catch most wiring bugs early.
 | [`architecture.md`](architecture.md) | Model design, data flow, components, repo layout |
 | [`TRD.md`](TRD.md) | Technical requirements, hyperparameters, testing, acceptance criteria |
 | [`PRT.md`](PRT.md) | Product requirements, user stories, scope, metrics |
+| [`results/RESULTS.md`](results/RESULTS.md) | Measured runs, fair tokenizer comparison, ablations, samples |
+| [`results/FEATURE_STATUS.md`](results/FEATURE_STATUS.md) | PRT feature completion and limitations |
 
 
 
@@ -277,7 +326,7 @@ Run these before any long training job. They catch most wiring bugs early.
 
 ## License
 
-MIT License. See `LICENSE` for details. 
+MIT License. See [LICENSE](LICENSE) for details.
 
 ## Acknowledgments
 

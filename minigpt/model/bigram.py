@@ -7,6 +7,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from minigpt.config import GPTConfig, TrainConfig
+from minigpt.generation import generate as autoregressive_generate
 
 
 class BigramLanguageModel(nn.Module):
@@ -42,7 +43,6 @@ class BigramLanguageModel(nn.Module):
             weight_decay=train_config.weight_decay,
         )
 
-    @torch.no_grad()
     def generate(
         self,
         idx: torch.Tensor,
@@ -50,36 +50,9 @@ class BigramLanguageModel(nn.Module):
         temperature: float = 1.0,
         top_k: int = 0,
         top_p: float = 1.0,
+        use_cache: bool = False,
     ) -> torch.Tensor:
-        """Generate from the latest token; input/output IDs have shape [B, T]."""
-        if max_new_tokens < 0:
-            raise ValueError(f"max_new_tokens must be >= 0, got {max_new_tokens}")
-        if temperature < 0:
-            raise ValueError(f"temperature must be >= 0, got {temperature}")
-        if top_k < 0:
-            raise ValueError(f"top_k must be >= 0, got {top_k}")
-        if not 0.0 < top_p <= 1.0:
-            raise ValueError(f"top_p must be in (0, 1], got {top_p}")
-        for _ in range(max_new_tokens):
-            logits, _ = self(idx[:, -1:])
-            next_logits = logits[:, -1, :]
-            if temperature == 0:
-                next_token = next_logits.argmax(dim=-1, keepdim=True)
-            else:
-                next_logits = next_logits / temperature
-                if 0 < top_k < next_logits.size(-1):
-                    cutoff = torch.topk(next_logits, top_k, dim=-1).values[:, -1, None]
-                    next_logits = next_logits.masked_fill(next_logits < cutoff, float("-inf"))
-                if top_p < 1.0:
-                    sorted_logits, sorted_indices = torch.sort(next_logits, descending=True, dim=-1)
-                    cumulative = F.softmax(sorted_logits, dim=-1).cumsum(dim=-1)
-                    remove = cumulative > top_p
-                    remove[:, 1:] = remove[:, :-1].clone()
-                    remove[:, 0] = False
-                    sorted_logits.masked_fill_(remove, float("-inf"))
-                    next_logits = torch.full_like(next_logits, float("-inf")).scatter(
-                        1, sorted_indices, sorted_logits
-                    )
-                next_token = torch.multinomial(F.softmax(next_logits, dim=-1), 1)
-            idx = torch.cat((idx, next_token), dim=1)
-        return idx
+        """Generate from the latest context; input/output IDs have shape [B, T]."""
+        return autoregressive_generate(
+            self, idx, max_new_tokens, temperature, top_k, top_p, use_cache
+        )

@@ -1,4 +1,4 @@
-"""Normalization layers used by the decoder blocks."""
+"""Optional RMSNorm layer."""
 
 from __future__ import annotations
 

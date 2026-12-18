@@ -30,8 +30,8 @@ def test_rope_rmsnorm_shape_causality_and_cache(use_sdpa: bool) -> None:
     with torch.no_grad():
         logits, _ = model(tokens)
         changed_logits, _ = model(changed)
-        cached = model.generate(tokens[:, :3], 5, temperature=0, use_cache=True)
-        ordinary = model.generate(tokens[:, :3], 5, temperature=0, use_cache=False)
+        cached = model.generate(tokens, 8, temperature=0, use_cache=True)
+        ordinary = model.generate(tokens, 8, temperature=0, use_cache=False)
     assert logits.shape == (2, 8, 19)
     torch.testing.assert_close(logits[:, :-1], changed_logits[:, :-1], atol=1e-6, rtol=0)
     assert torch.equal(cached, ordinary)

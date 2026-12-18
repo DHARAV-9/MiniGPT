@@ -14,6 +14,10 @@ bpe = ["tokenizers==0.23.3"]
 demo = ["gradio==6.33.1"]
 export = ["transformers==5.27.1"]
 
+[tool.setuptools.packages.find]
+include = ["minigpt*"]
+exclude = ["tests*"]
+
 [tool.black]
 line-length = 100
 target-version = ["py310"]

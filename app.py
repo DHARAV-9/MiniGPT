@@ -40,9 +40,9 @@ def create_demo():
             tokenizer,
             prompt,
             device,
-            max_new_tokens,
+            int(max_new_tokens),
             temperature,
-            top_k,
+            int(top_k),
             top_p,
         )
 

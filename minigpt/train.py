@@ -41,9 +41,11 @@ def _autocast_dtype(dtype_name: str, device: torch.device) -> torch.dtype | None
     if dtype_name == "float32":
         return None
     if dtype_name == "float16":
-        return torch.float16 if device.type == "cuda" else None
+        return torch.float16 if device.type in {"cuda", "mps"} else None
     if dtype_name == "bfloat16":
-        if device.type in {"cuda", "cpu"}:
+        if device.type == "cuda":
+            return torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+        if device.type == "cpu":
             return torch.bfloat16
     return None
 
@@ -103,7 +105,13 @@ def _restore_rng_state(state: dict[str, Any]) -> None:
         torch.cuda.set_rng_state_all(state["cuda"])
 
 
-def train(config: Config, resume: str | Path | None = None, device: str | None = None) -> Path:
+def train(
+    config: Config,
+    resume: str | Path | None = None,
+    device: str | None = None,
+    metrics_path: str | Path = "logs/metrics.csv",
+    stop_after: int | None = None,
+) -> Path:
     """Train a model and return the path to the final checkpoint."""
     set_seed(config.train.seed)
     compute = get_device(device)
@@ -114,24 +122,30 @@ def train(config: Config, resume: str | Path | None = None, device: str | None =
     model = GPT(config.model).to(compute)
     optimizer = model.configure_optimizer(config.train)
     start_step = 0
+    resume_checkpoint: dict[str, Any] | None = None
 
     if resume is not None:
         resume_path = Path(resume)
         if not resume_path.is_file():
             raise FileNotFoundError(f"Resume checkpoint not found: {resume_path}")
-        checkpoint = torch.load(resume_path, map_location=compute, weights_only=False)
-        model.load_state_dict(checkpoint["model_state_dict"])
-        optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
-        start_step = int(checkpoint["step"])
-        if "rng_state" in checkpoint:
-            _restore_rng_state(checkpoint["rng_state"])
+        resume_checkpoint = torch.load(resume_path, map_location=compute, weights_only=False)
+        model.load_state_dict(resume_checkpoint["model_state_dict"])
+        optimizer.load_state_dict(resume_checkpoint["optimizer_state_dict"])
+        start_step = int(resume_checkpoint["step"])
+        if "rng_state" in resume_checkpoint:
+            _restore_rng_state(resume_checkpoint["rng_state"])
         logger.info("Resuming from step %d in %s", start_step, resume_path)
 
     sampler = BatchSampler(data_dir, config.model.block_size, seed=config.train.seed)
+    if resume_checkpoint and "batch_generator_state" in resume_checkpoint:
+        assert sampler.generator is not None
+        sampler.generator.set_state(resume_checkpoint["batch_generator_state"])
     autocast_dtype = _autocast_dtype(config.train.dtype, compute)
-    scaler_enabled = compute.type == "cuda" and config.train.dtype == "float16"
+    scaler_enabled = compute.type == "cuda" and autocast_dtype == torch.float16
     scaler = torch.amp.GradScaler("cuda", enabled=scaler_enabled)
-    metrics_path = Path("logs/metrics.csv")
+    if resume_checkpoint and "scaler_state_dict" in resume_checkpoint:
+        scaler.load_state_dict(resume_checkpoint["scaler_state_dict"])
+    metrics_path = Path(metrics_path)
     metrics_path.parent.mkdir(parents=True, exist_ok=True)
     append_metrics = resume is not None and metrics_path.exists()
     metrics_file = metrics_path.open("a" if append_metrics else "w", newline="", encoding="utf-8")
@@ -146,23 +160,33 @@ def train(config: Config, resume: str | Path | None = None, device: str | None =
     if resume is not None and best_path.exists():
         best_payload = torch.load(best_path, map_location="cpu", weights_only=False)
         best_val = float(best_payload.get("best_val_loss", float("inf")))
+    end_step = (
+        config.train.max_steps if stop_after is None else min(stop_after, config.train.max_steps)
+    )
+    if end_step < start_step:
+        raise ValueError(f"stop_after ({end_step}) is before resumed step ({start_step}).")
 
     def save(step: int, val_loss: float) -> None:
+        nonlocal best_val
+        is_best = val_loss <= best_val
+        best_val = min(best_val, val_loss)
         payload = {
             "model_state_dict": model.state_dict(),
             "optimizer_state_dict": optimizer.state_dict(),
+            "scaler_state_dict": scaler.state_dict(),
             "step": step,
             "config": config.to_dict(),
             "tokenizer_path": str(tokenizer_path.resolve()),
-            "best_val_loss": min(best_val, val_loss),
+            "best_val_loss": best_val,
             "rng_state": _rng_state(),
+            "batch_generator_state": sampler.generator.get_state(),
         }
         torch.save(payload, checkpoints / "last.pt")
-        if val_loss <= best_val:
+        if is_best:
             torch.save(payload, best_path)
 
     try:
-        for step in range(start_step + 1, config.train.max_steps + 1):
+        for step in range(start_step + 1, end_step + 1):
             learning_rate = _learning_rate(step, config)
             for group in optimizer.param_groups:
                 group["lr"] = learning_rate
@@ -188,7 +212,11 @@ def train(config: Config, resume: str | Path | None = None, device: str | None =
             scaler.step(optimizer)
             scaler.update()
 
-            if step % config.train.eval_interval == 0 or step == config.train.max_steps:
+            if (
+                step % config.train.eval_interval == 0
+                or step == config.train.max_steps
+                or step == end_step
+            ):
                 train_loss, val_loss = _evaluate(model, sampler, config, compute, autocast_dtype)
                 writer.writerow({"step": step, "train_loss": train_loss, "val_loss": val_loss})
                 metrics_file.flush()
@@ -201,7 +229,6 @@ def train(config: Config, resume: str | Path | None = None, device: str | None =
                     val_loss,
                     compute,
                 )
-                save(step, val_loss)
                 sample = model.generate(
                     torch.zeros((1, 1), dtype=torch.long, device=compute),
                     max_new_tokens=min(80, config.sample.max_new_tokens),
@@ -210,6 +237,7 @@ def train(config: Config, resume: str | Path | None = None, device: str | None =
                     top_p=config.sample.top_p,
                 )
                 logger.info("Sample: %s", tokenizer.decode(sample[0].tolist()))
+                save(step, val_loss)
     finally:
         metrics_file.close()
     return checkpoints / "last.pt"
@@ -220,9 +248,17 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Train MiniGPT from a YAML config.")
     parser.add_argument("--config", type=Path, default=Path("configs/small.yaml"))
     parser.add_argument("--resume", type=Path)
+    parser.add_argument("--metrics", type=Path, default=Path("logs/metrics.csv"))
+    parser.add_argument("--stop_after", type=int)
     parser.add_argument("--device", choices=["cuda", "mps", "cpu"])
     args = parser.parse_args(argv)
-    train(load_config(args.config), resume=args.resume, device=args.device)
+    train(
+        load_config(args.config),
+        resume=args.resume,
+        device=args.device,
+        metrics_path=args.metrics,
+        stop_after=args.stop_after,
+    )
 
 
 if __name__ == "__main__":

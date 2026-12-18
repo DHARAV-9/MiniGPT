@@ -22,6 +22,8 @@ def evaluate(
     device: str | None = None,
 ) -> dict[str, float]:
     """Return mean loss, perplexity, and bits per character for a checkpoint."""
+    if eval_iters <= 0:
+        raise ValueError(f"eval_iters must be > 0, got {eval_iters}")
     checkpoint_path = Path(checkpoint_path)
     compute = get_device(device)
     payload = torch.load(checkpoint_path, map_location=compute, weights_only=False)

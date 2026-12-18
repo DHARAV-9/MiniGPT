@@ -285,6 +285,13 @@ def main() -> None:
     parser.add_argument("--4bit", dest="quantize_4bit", action="store_true")
     parser.add_argument("--output", type=Path, default=Path("results/qwen_coder-evaluation.json"))
     args = parser.parse_args()
+    import torch
+
+    if not torch.cuda.is_available():
+        raise RuntimeError(
+            "Model evaluation needs CUDA. Use a Colab/Kaggle T4 or larger NVIDIA GPU; "
+            "this host has no CUDA device."
+        )
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     model_cfg, eval_cfg, sandbox_cfg = config["model"], config["evaluation"], config["sandbox"]
     seed = int(eval_cfg["seed"])

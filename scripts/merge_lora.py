@@ -75,9 +75,7 @@ def main() -> None:
         "--output-dir", type=Path, default=Path("artifacts/qwen-coder-reduced-overrefusal")
     )
     args = parser.parse_args()
-    merge_adapter(
-        args.base_model, args.adapter, args.output_dir, args.evaluation, args.revision
-    )
+    merge_adapter(args.base_model, args.adapter, args.output_dir, args.evaluation, args.revision)
 
 
 if __name__ == "__main__":

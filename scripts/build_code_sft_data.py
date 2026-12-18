@@ -158,7 +158,12 @@ def build_data(config_path: Path) -> dict[str, Any]:
     for row in rows:
         counts["source_rows"] += 1
         source = str(row.get("source") or "unknown").strip().casefold()
-        if any(bad in source for bad in data_cfg.get("excluded_sources", [])):
+        source_key = re.sub(r"[^a-z0-9]+", "", source)
+        excluded_sources = [
+            re.sub(r"[^a-z0-9]+", "", str(bad).casefold())
+            for bad in data_cfg.get("excluded_sources", [])
+        ]
+        if any(bad in source_key for bad in excluded_sources):
             counts["excluded_source_rights_unclear"] += 1
             continue
         prompt = str(row.get("question") or "").strip()

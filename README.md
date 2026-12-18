@@ -15,7 +15,7 @@ A small GPT-style (decoder-only) transformer built from scratch in PyTorch. Trai
 - [Web Demo](#web-demo)
 - [Model Configurations](#model-configurations)
 - [Results](#results)
-- [Phi fine-tuning experiment](#phi-fine-tuning-experiment)
+- [Qwen Coder fine-tuning experiment](#qwen-coder-fine-tuning-experiment)
 - [Testing](#testing)
 - [Roadmap](#roadmap)
 - [Documentation](#documentation)
@@ -282,6 +282,7 @@ python scripts/eval_model.py \
   --4bit
 python scripts/merge_lora.py \
   --adapter checkpoints/qwen25-coder-reduced-overrefusal/adapter \
+  --evaluation results/qwen_coder-evaluation.json \
   --output-dir artifacts/qwen-coder-reduced-overrefusal
 python scripts/push_to_hub.py \
   --model-dir artifacts/qwen-coder-reduced-overrefusal \

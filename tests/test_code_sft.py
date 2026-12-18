@@ -74,7 +74,7 @@ def test_build_code_split_filters_sources_verifies_tests_and_keeps_safety_train(
             "question": "A task from a source whose redistribution rights are unclear.",
             "solutions": json.dumps(["print('do not keep')"]),
             "input_output": "{}",
-            "source": "hackerrank",
+            "source": "Hacker Rank",
             "url": "https://example.test/task/2",
         },
     ]

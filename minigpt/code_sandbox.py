@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import json
 import os
-import shlex
 import shutil
 import subprocess
 import sys
@@ -19,6 +19,10 @@ def _limits(cpu_seconds: int, memory_mb: int, file_mb: int) -> None:
     resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds + 1))
     resource.setrlimit(resource.RLIMIT_FSIZE, (file_mb * 1024 * 1024, file_mb * 1024 * 1024))
     resource.setrlimit(resource.RLIMIT_NOFILE, (32, 32))
+    if hasattr(resource, "RLIMIT_NPROC"):
+        resource.setrlimit(resource.RLIMIT_NPROC, (16, 16))
+    if hasattr(resource, "RLIMIT_CORE"):
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     if hasattr(resource, "RLIMIT_AS"):
         memory = memory_mb * 1024 * 1024
         resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
@@ -55,7 +59,7 @@ def _sandbox_command(script_path: Path, work_dir: Path) -> list[str] | None:
         profile = (
             "(version 1) (deny default) (allow process*) (allow sysctl-read) "
             "(allow file-read*) "
-            f"(allow file-write* (subpath {shlex.quote(str(work_dir))})) "
+            f"(allow file-write* (subpath {json.dumps(str(work_dir))})) "
             "(deny network*)"
         )
         return [sandbox_exec, "-p", profile, sys.executable, "-I", str(script_path)]
@@ -79,7 +83,10 @@ def run_python_source(
         command = _sandbox_command(script_path, work_dir)
         if command is None:
             return {"status": "sandbox_unavailable", "stdout": "", "stderr": ""}
-        with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
+        with (
+            tempfile.TemporaryFile(dir=work_dir) as stdout_file,
+            tempfile.TemporaryFile(dir=work_dir) as stderr_file,
+        ):
             try:
                 process = subprocess.run(
                     command,

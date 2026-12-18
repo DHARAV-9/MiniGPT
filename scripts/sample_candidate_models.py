@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
-from scripts.eval_model import ModelRunner, evaluate_code_benchmarks, load_code_benchmarks
+ROOT_DIR = Path(__file__).resolve().parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 CANDIDATES = (
     "Qwen/Qwen2.5-Coder-7B-Instruct",
@@ -17,6 +20,8 @@ CANDIDATES = (
 
 def main() -> None:
     """Compare the first greedy solution from each eligible candidate."""
+    from scripts.eval_model import ModelRunner, evaluate_code_benchmarks, load_code_benchmarks
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limit", type=int, default=5)
     parser.add_argument("--max-new-tokens", type=int, default=512)
@@ -24,6 +29,13 @@ def main() -> None:
     args = parser.parse_args()
     if args.limit < 1:
         raise ValueError("--limit must be at least 1.")
+    import torch
+
+    if not torch.cuda.is_available():
+        raise RuntimeError(
+            "Candidate model sampling needs CUDA for 4-bit inference. Use a CUDA T4 "
+            "or larger NVIDIA GPU; this host has no CUDA device."
+        )
     benchmarks = load_code_benchmarks(args.limit, seed=1337)
     sandbox_limits = {
         "timeout_seconds": 5,

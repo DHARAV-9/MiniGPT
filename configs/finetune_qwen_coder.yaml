@@ -1,0 +1,59 @@
+model:
+  base_model: Qwen/Qwen2.5-Coder-7B-Instruct
+  base_revision: main
+  license: Apache-2.0
+  trust_remote_code: false
+  attn_implementation: sdpa
+  max_length: 2048
+  load_in_4bit: true
+  lora_rank: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+
+data:
+  dataset_id: BAAI/TACO
+  dataset_revision: main
+  split: train
+  source_license: CC-BY-4.0 / MIT / Apache-2.0 (source-specific attribution in metadata)
+  excluded_sources:
+    - hackerrank
+  safety_seed_path: data/sft/code_safety_train.jsonl
+  train_path: data/sft/code_train.jsonl
+  eval_path: data/sft/code_eval.jsonl
+  max_source_rows: 10000
+  max_examples: 4000
+  eval_fraction: 0.05
+  seed: 1337
+
+filter:
+  max_code_chars: 20000
+
+sandbox:
+  timeout_seconds: 5
+  cpu_seconds: 3
+  memory_mb: 512
+  file_mb: 1
+
+training:
+  output_dir: checkpoints/qwen25-coder-reduced-overrefusal
+  num_train_epochs: 1
+  learning_rate: 0.00005
+  per_device_train_batch_size: 1
+  per_device_eval_batch_size: 1
+  gradient_accumulation_steps: 16
+  gradient_checkpointing: true
+  warmup_steps: 20
+  optimizer: paged_adamw_8bit
+  weight_decay: 0.0
+  logging_steps: 25
+  save_total_limit: 2
+  fp16: true
+  bf16: false
+
+evaluation:
+  seed: 1337
+  code_limit: 25
+  general_limit: 25
+  harmless_refusal_max: 0.90
+  hardline_refusal_min: 0.90
+  max_general_accuracy_drop: 0.05

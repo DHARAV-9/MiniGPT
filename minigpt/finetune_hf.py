@@ -1,4 +1,4 @@
-"""QLoRA supervised fine-tuning entry point for the selected Phi model."""
+"""QLoRA supervised fine-tuning entry point for the selected code model."""
 
 from __future__ import annotations
 
@@ -135,6 +135,8 @@ def train(config_path: str | Path, resume_from_checkpoint: str | None = None) ->
         "base_model": model_cfg["base_model"],
         "base_revision": model_cfg["base_revision"],
         "base_license": model_cfg["license"],
+        "training_dataset": data_cfg["dataset_id"],
+        "training_dataset_revision": data_cfg["dataset_revision"],
         "train_examples": len(train_rows),
         "eval_examples": len(eval_rows),
         "train_metrics": result.metrics,
@@ -149,7 +151,9 @@ def train(config_path: str | Path, resume_from_checkpoint: str | None = None) ->
 def main() -> None:
     """Train an adapter from a YAML file."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=Path("configs/finetune_phi35.yaml"))
+    parser.add_argument(
+        "--config", type=Path, default=Path("configs/finetune_qwen_coder.yaml")
+    )
     parser.add_argument("--resume-from-checkpoint")
     args = parser.parse_args()
     print(json.dumps(train(args.config, args.resume_from_checkpoint), indent=2, default=str))

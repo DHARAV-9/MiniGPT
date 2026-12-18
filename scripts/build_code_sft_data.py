@@ -56,13 +56,20 @@ def parse_cases(value: Any) -> list[tuple[str, str]]:
 
 
 def check_solution(
-    code: str, cases: list[tuple[str, str]], limits: dict[str, int]
+    code: str,
+    cases: list[tuple[str, str]],
+    limits: dict[str, int],
+    assertion_tests: str = "",
 ) -> tuple[bool, str]:
     """Check Python syntax, then run all provided stdin/stdout tests in a sandbox."""
     try:
         ast.parse(code)
     except SyntaxError:
         return False, "syntax_error"
+    if assertion_tests:
+        result = run_python_source(f"{code}\n\n{assertion_tests}\n", **limits)
+        if result["status"] != "passed":
+            return False, result["status"]
     if not cases:
         return True, "syntax_only_no_tests"
     for stdin, expected in cases:
@@ -94,6 +101,7 @@ def build_data(config_path: Path) -> dict[str, Any]:
         "file_mb": int(sandbox_cfg["file_mb"]),
     }
     examples: list[dict[str, Any]] = []
+    safety_rows: list[dict[str, Any]] = []
     counts: Counter[str] = Counter()
     seen: set[str] = set()
     rows = _load_dataset(
@@ -103,6 +111,33 @@ def build_data(config_path: Path) -> dict[str, Any]:
         int(data_cfg["max_source_rows"]),
         int(data_cfg["seed"]),
     )
+    safety_path = Path(data_cfg["safety_seed_path"])
+    if safety_path.is_file():
+        for line in safety_path.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                row = json.loads(line)
+                response = str(row["response"])
+                code_match = FENCE_RE.match(response.strip())
+                if code_match:
+                    valid, reason = check_solution(
+                        code_match.group(1).strip(),
+                        [],
+                        limits,
+                        str(row.get("tests", "")),
+                    )
+                    if not valid:
+                        counts[f"project_safety_{reason}"] += 1
+                        continue
+                safety_rows.append(
+                    {
+                        "prompt": str(row["prompt"]),
+                        "response": response,
+                        "source": row.get("source", "project-authored"),
+                        "source_license": row.get("source_license", "MIT"),
+                        "verification": "authored_refusal" if REFUSAL_RE.search(response) else "authored",
+                        "split": "train",
+                    }
+                )
     max_examples = int(data_cfg["max_examples"])
     for row in rows:
         counts["source_rows"] += 1
@@ -170,6 +205,7 @@ def build_data(config_path: Path) -> dict[str, Any]:
     random.Random(int(data_cfg["seed"])).shuffle(examples)
     eval_count = max(1, round(len(examples) * float(data_cfg["eval_fraction"]))) if examples else 0
     evaluation, train = examples[:eval_count], examples[eval_count:]
+    train.extend(safety_rows)
     for split_name, subset, output_key in (
         ("train", train, "train_path"),
         ("eval", evaluation, "eval_path"),
@@ -192,6 +228,7 @@ def build_data(config_path: Path) -> dict[str, Any]:
         "syntax_only_no_tests": sum(
             row["verification"] == "syntax_only_no_tests" for row in examples
         ),
+        "project_authored_safety_train": len(safety_rows),
         "removed_by_reason": dict(counts),
         "seed": int(data_cfg["seed"]),
     }

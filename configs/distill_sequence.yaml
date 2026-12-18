@@ -1,0 +1,17 @@
+distill:
+  mode: sequence
+  alpha: 0.5
+  temperature: 2.0
+  teacher_id: distilbert/distilgpt2
+  teacher_license: apache-2.0
+  student_type: minigpt
+  student_config: configs/tiny_bpe.yaml
+  tokenizer_path: data/processed_bpe/tokenizer.json
+  teacher_top_k: 64
+  max_steps: 100
+  learning_rate: 0.0003
+  batch_size: 4
+  validation_fraction: 0.1
+  seed: 1337
+  data_path: data/distill/teacher_data.jsonl
+  output_dir: checkpoints/distill_sequence

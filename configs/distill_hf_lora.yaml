@@ -1,0 +1,16 @@
+distill:
+  mode: sequence
+  alpha: 0.5
+  temperature: 2.0
+  teacher_id: distilbert/distilgpt2
+  teacher_license: apache-2.0
+  student_type: hf_lora
+  student_config: distilbert/distilgpt2
+  teacher_top_k: 64
+  max_steps: 100
+  learning_rate: 0.0001
+  batch_size: 2
+  validation_fraction: 0.1
+  seed: 1337
+  data_path: data/distill/teacher_data.jsonl
+  output_dir: checkpoints/distill_lora

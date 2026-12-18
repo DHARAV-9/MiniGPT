@@ -208,9 +208,18 @@ class BPETokenizer(Tokenizer):
             ) from exc
         return cls(BackendTokenizer.from_str(backend_json))
 
+    @classmethod
+    def from_backend(cls, backend: object) -> BPETokenizer:
+        """Wrap an existing fast-tokenizer backend without changing its IDs."""
+        return cls(backend)
+
     @property
     def vocab_size(self) -> int:
         return self._backend.get_vocab_size()  # type: ignore[attr-defined,no-any-return]
+
+    def get_vocab(self) -> dict[str, int]:
+        """Return the token-to-ID mapping for tokenizer compatibility checks."""
+        return self._backend.get_vocab()  # type: ignore[attr-defined,no-any-return]
 
     def encode(self, text: str) -> list[int]:
         return self._backend.encode(text).ids  # type: ignore[attr-defined,no-any-return]

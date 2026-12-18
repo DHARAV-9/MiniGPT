@@ -8,7 +8,6 @@ import hashlib
 import json
 import re
 import sys
-from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +17,7 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from minigpt.tokenizer import BPETokenizer  # noqa: E402
 from minigpt.utils import get_device, get_logger, set_seed  # noqa: E402
 
 logger = get_logger("minigpt.teacher_data")
@@ -30,7 +30,9 @@ def verify_teacher_license(model_id: str, declared_license: str | None = None) -
     try:
         from huggingface_hub import HfApi
     except ImportError as exc:
-        raise ImportError("Teacher generation requires `huggingface_hub` from the distill extra.") from exc
+        raise ImportError(
+            "Teacher generation requires `huggingface_hub` from the distill extra."
+        ) from exc
     info = HfApi().model_info(model_id)
     card_data = getattr(info, "card_data", None)
     license_name = getattr(card_data, "license", None) if card_data is not None else None
@@ -61,7 +63,14 @@ def load_prompts(path: str | Path) -> list[dict[str, str]]:
     if source.suffix.lower() == ".csv":
         with source.open(newline="", encoding="utf-8") as stream:
             rows = list(csv.DictReader(stream))
-        return [{"prompt": row["prompt"], **({"reference": row["reference"]} if row.get("reference") else {})} for row in rows if row.get("prompt")]
+        return [
+            {
+                "prompt": row["prompt"],
+                **({"reference": row["reference"]} if row.get("reference") else {}),
+            }
+            for row in rows
+            if row.get("prompt")
+        ]
     raw = source.read_text(encoding="utf-8")
     if source.suffix.lower() == ".json":
         payload = json.loads(raw)
@@ -145,8 +154,13 @@ def generate_teacher_data(
             if not line.strip():
                 continue
             record = json.loads(line)
-            if record["teacher_model_id"] != teacher["model_id"] or record["teacher_license"] != teacher["license"]:
-                raise ValueError("Existing teacher data metadata does not match selected teacher/license.")
+            if (
+                record["teacher_model_id"] != teacher["model_id"]
+                or record["teacher_license"] != teacher["license"]
+            ):
+                raise ValueError(
+                    "Existing teacher data metadata does not match selected teacher/license."
+                )
             done_prompts.add(_prompt_key(record["prompt"]))
             seen_responses.add(" ".join(record["response"].casefold().split()))
     elif output.exists() and not resume:
@@ -176,6 +190,11 @@ def generate_teacher_data(
         "settings": settings,
         "prompt_source": str(prompts_path),
     }
+    tokenizer_path = None
+    if getattr(tokenizer, "is_fast", False):
+        tokenizer_path = output.with_suffix(".tokenizer.json")
+        BPETokenizer.from_backend(tokenizer.backend_tokenizer).save(tokenizer_path)
+        metadata["tokenizer_path"] = str(tokenizer_path)
     metadata_path = output.with_suffix(".meta.json")
     metadata_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
@@ -230,9 +249,13 @@ def generate_teacher_data(
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse teacher generation options."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--prompts", required=True, type=Path, help="TXT, JSON, JSONL, or CSV prompt source.")
+    parser.add_argument(
+        "--prompts", required=True, type=Path, help="TXT, JSON, JSONL, or CSV prompt source."
+    )
     parser.add_argument("--teacher-id", default=DEFAULT_TEACHER)
-    parser.add_argument("--teacher-license", help="Expected SPDX license; checked against Hub card metadata.")
+    parser.add_argument(
+        "--teacher-license", help="Expected SPDX license; checked against Hub card metadata."
+    )
     parser.add_argument("--output", type=Path, default=Path("data/distill/teacher_data.jsonl"))
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--max-new-tokens", type=int, default=96)

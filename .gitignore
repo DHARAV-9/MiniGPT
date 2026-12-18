@@ -15,8 +15,13 @@ data/processed_*/
 data/sft/train.jsonl
 data/sft/eval.jsonl
 data/sft/stats.json
+data/sft/code_train.jsonl
+data/sft/code_eval.jsonl
+data/sft/code_sft_stats.json
 checkpoints/
 artifacts/
+results/candidate-coding-sample.json
+results/qwen_coder-evaluation.json
 
 # OS
 .DS_Store

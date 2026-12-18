@@ -1,4 +1,4 @@
-"""Upload an evaluated merged model to Hugging Face (dry-run by default)."""
+"""Upload an evaluated merged Qwen code model to Hugging Face (dry-run by default)."""
 
 from __future__ import annotations
 
@@ -74,7 +74,7 @@ def main() -> None:
         repo_id=args.repo_id,
         repo_type="model",
         folder_path=args.model_dir,
-        commit_message="Publish reduced-over-refusal Phi-3.5 fine-tune",
+        commit_message="Publish reduced-over-refusal Qwen Coder fine-tune",
     )
     print(result)
 

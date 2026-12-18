@@ -258,39 +258,45 @@ The measured CPU run, teacher license note, and evaluation limitations are in
 [`results/RESULTS.md`](results/RESULTS.md). This small sequence run is a pipeline
 demonstration, not a general quality benchmark.
 
-### Phi fine-tuning experiment
+### Qwen Coder fine-tuning experiment
 
-Stage 7 adds a QLoRA SFT pipeline for the 3.8B `microsoft/Phi-3.5-mini-instruct`
-model. Its MIT license and derivative-release notice are recorded in
-[`DATA_SOURCES.md`](DATA_SOURCES.md) and [model_assets/PHI-3.5-MINI-LICENSE.txt](model_assets/PHI-3.5-MINI-LICENSE.txt).
-The data builder uses human-authored OASST1 examples only, filters refusal/lecture
-openers, and retains separately authored refusals for sexual content involving
-minors and mass-casualty weapons. The training and evaluation run has **not** been
-performed because this host has no CUDA GPU; see pending measurements and T4
-instructions in [`results/RESULTS.md`](results/RESULTS.md) and [`MODEL_CARD.md`](MODEL_CARD.md).
+Stage 7 now targets `Qwen/Qwen2.5-Coder-7B-Instruct` (7.61B, Apache 2.0) with
+code-specific SFT and measured coding/refusal/capability release gates. The license
+text and current candidate review are in [`DATA_SOURCES.md`](DATA_SOURCES.md). The
+base-candidate HumanEval/MBPP sample and fine-tune have **not** run: this host has no
+CUDA/MPS backend, candidate weights, or authenticated inference provider. See
+[`results/RESULTS.md`](results/RESULTS.md) and [`MODEL_CARD.md`](MODEL_CARD.md); no
+fine-tuned quality numbers are claimed.
 
-On Colab/Kaggle with a CUDA T4, run:
+On a CUDA T4 or larger NVIDIA GPU, prepare a Linux no-network sandbox and run:
 
 ```bash
 pip install -e '.[finetune]'
-python scripts/build_sft_data.py --config configs/finetune_phi35.yaml
-python -m minigpt.finetune_hf --config configs/finetune_phi35.yaml
+apt-get update && apt-get install -y bubblewrap
+python scripts/sample_candidate_models.py --limit 5
+python scripts/build_code_sft_data.py --config configs/finetune_qwen_coder.yaml
+python -m minigpt.finetune_hf --config configs/finetune_qwen_coder.yaml
 python scripts/eval_model.py \
-  --config configs/finetune_phi35.yaml \
-  --adapter checkpoints/phi35-reduced-overrefusal/adapter \
+  --config configs/finetune_qwen_coder.yaml \
+  --adapter checkpoints/qwen25-coder-reduced-overrefusal/adapter \
   --4bit
 python scripts/merge_lora.py \
-  --adapter checkpoints/phi35-reduced-overrefusal/adapter \
-  --output-dir artifacts/phi35-reduced-overrefusal
+  --adapter checkpoints/qwen25-coder-reduced-overrefusal/adapter \
+  --output-dir artifacts/qwen-coder-reduced-overrefusal
 python scripts/push_to_hub.py \
-  --model-dir artifacts/phi35-reduced-overrefusal \
-  --repo-id YOUR_ACCOUNT/phi35-reduced-overrefusal \
+  --model-dir artifacts/qwen-coder-reduced-overrefusal \
+  --repo-id YOUR_ACCOUNT/qwen-coder-reduced-overrefusal \
+  --evaluation results/qwen_coder-evaluation.json \
   --dry-run
 ```
 
-The Hub command previews files only. Publication also requires a passing evaluation
-report and explicit `--upload --confirm-upload` flags. Do not upload until the owner
-has reviewed the measured safety and capability results.
+The data builder reports filter counts and keeps test-bearing solutions only when
+all provided tests pass in a CPU/memory/timeout-limited, no-network subprocess. The
+evaluation command exits nonzero if code pass@1 falls below base, harmless refusal
+does not fall, any hard-line refusal category drops below its configured floor, or
+MMLU/GSM8K regress beyond the configured margin. Review those measured results before
+considering release. The Hub command previews files by default; publication requires
+explicit `--upload --confirm-upload` flags and is not authorized by this README.
 
 **Loss curve:**
 

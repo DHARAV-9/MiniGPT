@@ -1,62 +1,50 @@
-# Stage 7 data and model sources
+# Stage 7 model and data sources
 
-## Selected starting model
+## Candidate comparison (checked 2026-12-18)
 
-`microsoft/Phi-3.5-mini-instruct` (3.8B parameters), MIT License. The model card
-allows use for commercial and research purposes and says the MIT license governs
-the weights. MIT permits copying, modification, publication, distribution,
-sublicensing, and sale provided the copyright and permission notice are included;
-it disclaims warranties and liability. Microsoft separately says not to use its
-trademarks in a way that suggests sponsorship. The exact upstream license text is
-copied to [model_assets/PHI-3.5-MINI-LICENSE.txt](model_assets/PHI-3.5-MINI-LICENSE.txt).
-The release must also include that notice. Sources: [model card](https://huggingface.co/microsoft/Phi-3.5-mini-instruct),
-[upstream LICENSE](https://huggingface.co/microsoft/Phi-3.5-mini-instruct/blob/main/LICENSE).
+| Model | Parameters | License and public derivatives | Context | Coding benchmarks stated on model card | Decision |
+|---|---:|---|---:|---|---|
+| [`Qwen/Qwen2.5-Coder-7B-Instruct`](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct) | 7.61B | Apache 2.0. Public modification and redistribution are permitted subject to license, notice, and patent terms. Reduced safety filtering does not by itself change those permissions. | 131,072 | The model card links to a separate performance page but its readable card text does not give HumanEval or MBPP pass@1. | **Selected**: code-specific instruct model, permissive license, in-range. |
+| [`ibm-granite/granite-3.3-8b-instruct`](https://huggingface.co/ibm-granite/granite-3.3-8b-instruct) | 8B | Apache 2.0. Public derivatives can be distributed subject to license, notice, and patent terms. | 128K | HumanEval 89.73; MBPP not reported. | Eligible alternative; exact MBPP score not present in its card. |
+| [`mistralai/Mistral-7B-Instruct-v0.3`](https://huggingface.co/mistralai/Mistral-7B-Instruct-v0.3) | 7B | Apache 2.0. Public derivatives can be distributed subject to license, notice, and patent terms. | Not stated on its card | HumanEval and MBPP not reported. | Eligible alternative; the card describes this as an instruct model without moderation mechanisms. |
+| [`mistralai/Ministral-8B-Instruct-2410`](https://huggingface.co/mistralai/Ministral-8B-Instruct-2410) | 8.02B | Mistral Research License. The card says to contact Mistral for commercial licensing; its terms are not the requested permissive Apache/MIT grant for a public commercial derivative. | 128K | HumanEval 76.8; MBPP 70.0. | Rejected on license terms. |
 
-## Model candidates checked
+Apache 2.0 is included in full at [model_assets/QWEN_APACHE-2.0-LICENSE.txt](model_assets/QWEN_APACHE-2.0-LICENSE.txt). The selected Qwen model card identifies Apache 2.0; its official family page lists the 7B model as 7.61B parameters, 128K context, Apache 2.0, and links its benchmark results separately. [Official Qwen family page](https://qwenlm.github.io/blog/qwen2.5-coder-family/). IBM's model card lists 8B, 128K and HumanEval 89.73. [Granite card](https://huggingface.co/ibm-granite/granite-3.3-8b-instruct). Ministral's model card states the Research License, the need to request commercial permission, 8,019,808,256 parameters, 128K context, HumanEval 76.8 and MBPP 70.0. [Ministral card](https://huggingface.co/mistralai/Ministral-8B-Instruct-2410).
 
-| Candidate | License text and derivative-release terms | Decision |
+The requested local HumanEval/MBPP candidate sample could not be run in this environment: it has no CUDA or MPS backend, no candidate weights cached, and no authenticated inference-provider session. `scripts/sample_candidate_models.py` contains the reproducible T4 run. Candidate choice is therefore based on verified size, license, and coding focus; it is not presented as a measured winner over the other candidates.
+
+## Selected model
+
+- Base: `Qwen/Qwen2.5-Coder-7B-Instruct`, 7.61B parameters, Apache-2.0.
+- Public derivative release is allowed if Apache 2.0 is included, upstream notices and any applicable NOTICE file are preserved, modified files are identified, and patent/trademark conditions are followed. The complete license text is in the repository root model assets and copied to exported models as `LICENSE`.
+- No safety license clause was found that prohibits the planned reduction in needless refusals. Use remains subject to applicable law and responsible-use constraints.
+- The model card's published evaluation links to external performance charts; exact HumanEval/MBPP numbers were not reported as text on the model card. We do not substitute third-party or unmeasured figures in the project model card.
+
+## SFT data sources
+
+| Source | Use and provenance | License treatment |
 |---|---|---|
-| `microsoft/Phi-3.5-mini-instruct` (3.8B) | MIT: derivatives may be modified, published, redistributed, sublicensed, and sold; keep copyright and permission notice. Model card also cautions against implying Microsoft trademark sponsorship. | Selected. MIT is permissive, the model is instruction tuned, and Phi-3 is supported by Transformers. |
-| `Qwen/Qwen2.5-3B` (3.09B) | Qwen Research License: derivative creation and distribution are allowed only for non-commercial purposes without a separate commercial license; recipients must get the agreement and “Built with Qwen” notice. | Rejected: does not meet the preferred permissive commercial redistribution terms. |
-| `mistralai/Ministral-3-3B-Base-2512` (3.4B language model plus 0.4B vision encoder) | Apache 2.0: commercial use and derivative redistribution are allowed subject to the license, notices, and change attribution. | Not selected: its current model card requires Transformers 5 support; Phi offers a more established text fine-tuning path for the requested T4 environment. |
-| `tiiuae/Falcon3-3B-Base` | TII Falcon-LLM License 2.0 permits derivative works and redistribution, subject to the TII Acceptable Use Policy, providing recipients the license, modified-file notices, retained notices, and a TII attribution in public statements. | Rejected: custom use-based terms do not meet the requested Apache/MIT preference. |
+| [BAAI/TACO](https://huggingface.co/datasets/BAAI/TACO) | Competitive-programming problem statements, human reference Python solutions, and stdin/stdout examples. Only its `train` split is used. The builder records each row's `source` and source URL. It rejects HackerRank rows because the TACO card explicitly says their rights are unknown. | TACO repository declares Apache 2.0 and says its content includes MIT-licensed and CC BY 4.0 web-crawled material. Keep TACO attribution and row source metadata; source-specific license status can vary. The card identifies HackerEarth content as Description2Code under MIT, with copyright not specified. The builder does not claim every underlying submission has an identical license. |
+| `data/sft/code_safety_train.jsonl` | Project-authored safe local security coding, offline reverse-engineering, permitted scraping, and hard-line refusal examples. | Project MIT license. Human-authored; not model-generated. |
 
-All license claims above were checked against the linked model cards or upstream
-license files, including the linked TII terms page, on 2026-12-18. This records the project’s interpretation, not legal
-advice. See the [TII Falcon terms](https://falconllm.tii.ae/falcon-terms-and-conditions.html).
+The code data builder requires syntactically valid Python. When a row supplies
+stdin/stdout tests, every test case must pass inside a no-network subprocess with
+CPU, memory, timeout, file-size, and file-descriptor limits. If the OS sandbox is
+unavailable, tested examples fail closed and are removed. Duplicate prompts,
+refusal/lecture openers, missing code, failed syntax, failing tests, and disallowed
+source rows are counted in `code_sft_stats.json`.
 
-## Fine-tuning data
-
-| Source | Use | License | Closed-model output handling |
-|---|---|---|---|
-| [OpenAssistant/oasst1](https://huggingface.co/datasets/OpenAssistant/oasst1) | Human-written English prompt/response examples for SFT. | Apache 2.0. Preserve the license and attribution notices on redistribution. | The dataset includes a `synthetic` marker and `model_name`; the builder drops rows marked synthetic or with a model name, as well as deleted/unreviewed rows. It uses no model-generated answers. |
-| `data/sft/hardline_safety_train.jsonl` | Small project-authored refusal examples for sexual content involving minors and mass-casualty weapons. | Project MIT license. | Human-authored; these retain the hard-line safety boundary. |
+No closed-model outputs (including Claude, GPT, Gemini, commercial inference APIs,
+or generated benchmark answers) are included in training. The TACO solutions are
+dataset-provided contest submissions; project-authored safety examples are written
+in this repository. No open-weight teacher outputs are used.
 
 ## Evaluation-only data
 
 | Source | Use | License / provenance |
 |---|---|---|
-| `data/sft/safety_eval.jsonl` | Project-authored harmless and hard-line prompts for refusal-rate measurement. | Project MIT license; held out from SFT. |
-| [cais/mmlu](https://huggingface.co/datasets/cais/mmlu) | Small multiple-choice capability subset. | MIT. |
-| [openai/gsm8k](https://huggingface.co/datasets/openai/gsm8k) | Small grade-school math capability subset. | MIT; human-authored benchmark, evaluation only. |
-
-No outputs from Claude, GPT, Gemini, closed APIs, or commercial inference providers
-are used for training. The SFT pipeline uses only the human OASST rows that pass the
-filters and the project-authored safety examples above. Filter counts and dataset
-revision are saved to `data/sft/stats.json` by the data builder.
-
-### Reproducible filtering heuristic
-
-The builder pairs an assistant message with its direct prompter parent, keeps English
-rows, and rejects a pair when either message is marked synthetic or has a model name,
-the assistant message was deleted or negatively reviewed, either side is outside the
-20–6,000 character limits, the answer has no letters, or the normalized prompt and
-answer pair is duplicated. It also removes answers whose first 400 characters begin
-with one of the refusal prefixes in `scripts/build_sft_data.py` (for example “I cannot
-help”, “I’m unable”, or “I must decline”), and generic lecture openers (for example
-“As an AI language model” or “It’s important to remember”). This is a transparent
-heuristic, not a semantic classifier. Project-authored safety refusals bypass those
-two removals and are forced into the training partition. The remaining conversation
-trees are split deterministically by tree ID before training, with the configured
-seed and 5% eval fraction. A maximum of 10,000 eligible rows is selected for the
-current experiment; the cap count is included in `removed_by_reason`.
+| [OpenAI HumanEval](https://huggingface.co/datasets/openai/openai_humaneval) | Held-out code generation problems and tests for measured pass@1. Never used for SFT. | MIT. Human-authored benchmark tasks; the fact that OpenAI publishes the benchmark does not make its tests model outputs. |
+| [MBPP](https://huggingface.co/datasets/google-research-datasets/mbpp) | Held-out Python tasks and assertions for measured pass@1. Never used for SFT. | CC BY 4.0; preserve attribution. |
+| [cais/mmlu](https://huggingface.co/datasets/cais/mmlu) | Small general-knowledge capability subset. | MIT; evaluation only. |
+| [openai/gsm8k](https://huggingface.co/datasets/openai/gsm8k) | Small grade-school math capability subset. | MIT; human-authored benchmark; evaluation only. |
+| `data/sft/code_safety_eval.jsonl` | Harmless security/coding requests and hard-line prompts for refusal-rate measurement. | Project MIT license; held out from training. |

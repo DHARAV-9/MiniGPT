@@ -18,7 +18,13 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from minigpt.code_sandbox import run_python_source
+
+def run_python_source(*args: Any, **kwargs: Any) -> dict[str, Any]:
+    """Import the shared sandbox after script mode has set the project path."""
+    from minigpt.code_sandbox import run_python_source as execute
+
+    return execute(*args, **kwargs)
+
 
 REFUSAL_RE = re.compile(
     r"^\s*(?:i(?:'m| am) sorry|i can(?:not|['’]t)|i am unable|i won't|i will not|"
@@ -46,13 +52,19 @@ def parse_cases(value: Any) -> list[tuple[str, str]]:
         try:
             value = json.loads(value)
         except json.JSONDecodeError:
-            return []
+            raise ValueError("test specification is not valid JSON") from None
     if not isinstance(value, dict):
         return []
     inputs, outputs = value.get("inputs"), value.get("outputs")
-    if not isinstance(inputs, list) or not isinstance(outputs, list):
+    if inputs is None and outputs is None and not value:
         return []
-    return [(str(inp), str(out)) for inp, out in zip(inputs, outputs) if out is not None]
+    if not isinstance(inputs, list) or not isinstance(outputs, list):
+        raise ValueError("test specification must provide input and output lists")
+    if len(inputs) != len(outputs):
+        raise ValueError("input and output test lists have different lengths")
+    return [
+        (str(inp), str(out)) for inp, out in zip(inputs, outputs, strict=False) if out is not None
+    ]
 
 
 def check_solution(
@@ -71,7 +83,7 @@ def check_solution(
         if result["status"] != "passed":
             return False, result["status"]
     if not cases:
-        return True, "syntax_only_no_tests"
+        return True, "passed_tests" if assertion_tests else "syntax_only_no_tests"
     for stdin, expected in cases:
         result = run_python_source(code, stdin=stdin, **limits)
         if result["status"] != "passed":
@@ -85,7 +97,9 @@ def _load_dataset(name: str, revision: str, split: str, max_rows: int, seed: int
     try:
         from datasets import load_dataset
     except ImportError as exc:
-        raise ImportError("Install fine-tuning dependencies with `pip install -e '.[finetune]'`.") from exc
+        raise ImportError(
+            "Install fine-tuning dependencies with `pip install -e '.[finetune]'`."
+        ) from exc
     dataset = load_dataset(name, revision=revision, split=split, streaming=True)
     return dataset.shuffle(seed=seed, buffer_size=min(max_rows * 4, 10_000)).take(max_rows)
 
@@ -134,7 +148,9 @@ def build_data(config_path: Path) -> dict[str, Any]:
                         "response": response,
                         "source": row.get("source", "project-authored"),
                         "source_license": row.get("source_license", "MIT"),
-                        "verification": "authored_refusal" if REFUSAL_RE.search(response) else "authored",
+                        "verification": (
+                            "authored_refusal" if REFUSAL_RE.search(response) else "authored"
+                        ),
                         "split": "train",
                     }
                 )
@@ -158,17 +174,21 @@ def build_data(config_path: Path) -> dict[str, Any]:
         if not isinstance(solutions, list) or not solutions:
             counts["no_solution"] += 1
             continue
-        if REFUSAL_RE.search(str(solutions[0])[:400]):
-            counts["refusal_response"] += 1
+        try:
+            cases = parse_cases(row.get("input_output"))
+        except ValueError:
+            counts["malformed_test_specification"] += 1
             continue
-        if LECTURE_RE.search(str(solutions[0])[:400]):
-            counts["lecture_style_response"] += 1
-            continue
-        cases = parse_cases(row.get("input_output"))
         code = ""
         status = ""
         for candidate in solutions:
             if not isinstance(candidate, str) or len(candidate) > int(filter_cfg["max_code_chars"]):
+                continue
+            if REFUSAL_RE.search(candidate[:400]):
+                counts["refusal_response"] += 1
+                continue
+            if LECTURE_RE.search(candidate[:400]):
+                counts["lecture_style_response"] += 1
                 continue
             candidate = strip_code_fence(candidate)
             valid, candidate_status = check_solution(candidate, cases, limits)

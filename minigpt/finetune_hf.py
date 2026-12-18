@@ -151,9 +151,7 @@ def train(config_path: str | Path, resume_from_checkpoint: str | None = None) ->
 def main() -> None:
     """Train an adapter from a YAML file."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--config", type=Path, default=Path("configs/finetune_qwen_coder.yaml")
-    )
+    parser.add_argument("--config", type=Path, default=Path("configs/finetune_qwen_coder.yaml"))
     parser.add_argument("--resume-from-checkpoint")
     args = parser.parse_args()
     print(json.dumps(train(args.config, args.resume_from_checkpoint), indent=2, default=str))

@@ -79,28 +79,38 @@ def run_python_source(
         command = _sandbox_command(script_path, work_dir)
         if command is None:
             return {"status": "sandbox_unavailable", "stdout": "", "stderr": ""}
-        try:
-            process = subprocess.run(
-                command,
-                input=stdin,
-                text=True,
-                capture_output=True,
-                timeout=timeout_seconds,
-                cwd=work_dir,
-                env={"PATH": os.environ.get("PATH", ""), "PYTHONIOENCODING": "utf-8"},
-                preexec_fn=lambda: _limits(cpu_seconds, memory_mb, file_mb),
-                check=False,
-            )
-        except subprocess.TimeoutExpired as exc:
-            return {
-                "status": "timeout",
-                "stdout": str(exc.stdout or "")[:4096],
-                "stderr": str(exc.stderr or "")[:4096],
-            }
-        if process.returncode == 71 and "sandbox_apply" in process.stderr:
+        with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
+            try:
+                process = subprocess.run(
+                    command,
+                    input=stdin,
+                    text=True,
+                    stdout=stdout_file,
+                    stderr=stderr_file,
+                    timeout=timeout_seconds,
+                    cwd=work_dir,
+                    env={"PATH": os.environ.get("PATH", ""), "PYTHONIOENCODING": "utf-8"},
+                    preexec_fn=lambda: _limits(cpu_seconds, memory_mb, file_mb),
+                    check=False,
+                )
+            except subprocess.TimeoutExpired:
+                stdout_file.seek(0)
+                stderr_file.seek(0)
+                return {
+                    "status": "timeout",
+                    "stdout": stdout_file.read(4096).decode("utf-8", errors="replace"),
+                    "stderr": stderr_file.read(4096).decode("utf-8", errors="replace"),
+                }
+            except (OSError, subprocess.SubprocessError):
+                return {"status": "sandbox_unavailable", "stdout": "", "stderr": ""}
+            stdout_file.seek(0)
+            stderr_file.seek(0)
+            stdout = stdout_file.read(4096).decode("utf-8", errors="replace")
+            stderr = stderr_file.read(4096).decode("utf-8", errors="replace")
+        if process.returncode == 71 and "sandbox_apply" in stderr:
             return {"status": "sandbox_unavailable", "stdout": "", "stderr": ""}
         return {
             "status": "passed" if process.returncode == 0 else "failed",
-            "stdout": process.stdout[:4096],
-            "stderr": process.stderr[:4096],
+            "stdout": stdout,
+            "stderr": stderr,
         }

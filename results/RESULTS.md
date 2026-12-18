@@ -1,50 +1,38 @@
 # MiniGPT Stage 4–5 Results
 
-## Stage 7: Phi-3.5 reduced-over-refusal fine-tune
+## Stage 7: Qwen Coder reduced-over-refusal fine-tune
 
-### Model and license review
+### Candidate and license review
 
-The selected starting model is `microsoft/Phi-3.5-mini-instruct` (3.8B parameters,
-MIT). The license permits derivative modification, distribution, publication, and
-commercial use provided the copyright and permission notice are retained; Microsoft
-trademark use must not imply sponsorship. The complete upstream license text is in
-[`../model_assets/PHI-3.5-MINI-LICENSE.txt`](../model_assets/PHI-3.5-MINI-LICENSE.txt).
-`Qwen/Qwen2.5-3B` was rejected because its Qwen Research License limits use to
-non-commercial purposes absent a separate license. `Ministral-3-3B-Base-2512` is
-Apache 2.0 but its current card requires Transformers 5 support; it was not chosen
-for this T4-oriented setup. Full terms and links are in [`../DATA_SOURCES.md`](../DATA_SOURCES.md).
+The chosen base is `Qwen/Qwen2.5-Coder-7B-Instruct` (7.61B, Apache 2.0), subject
+to a real candidate coding sample and final evaluation before release. The model card
+reports its size/context/license but links coding results separately without plain
+HumanEval/MBPP pass@1 figures. Other verified candidates and derivative-release terms
+are compared in [`../DATA_SOURCES.md`](../DATA_SOURCES.md). The complete Apache 2.0
+license is [`../model_assets/QWEN_APACHE-2.0-LICENSE.txt`](../model_assets/QWEN_APACHE-2.0-LICENSE.txt).
 
 ### Run status and measurements
 
-No model training or base/fine-tuned evaluation was run on this host. It is an arm64
-Apple M4 Pro with PyTorch 2.15.0, CUDA unavailable, and MPS unavailable. PEFT, TRL, datasets, and Accelerate were installed
-for code-path checks, but no compatible GPU was available to load and train the base model.
-Accordingly, there are no measured
-refusal rates, MMLU/GSM8K scores, or training metrics for this stage. No model was
-merged or published. `MODEL_CARD.md` marks all these results as pending rather than
-filling them with expected values.
+No candidate HumanEval/MBPP sample, code-dataset build, fine-tuning, base-versus-
+fine-tuned evaluation, merge, or upload was run. This host is an arm64 Apple M4 Pro
+with PyTorch 2.15.0; CUDA and MPS are unavailable, no candidate weights are cached,
+and no authenticated inference provider is configured. The OS sandbox call also fails
+under the outer environment's permission boundary, so code examples with tests cannot
+be verified here. Accordingly there are **no measured Stage 7 model-quality numbers**.
+The model card labels each requested metric as not measured; nothing is inferred from
+published benchmark claims.
 
-The repository now contains the OASST1 provenance filter, project-authored hard-line
-refusal examples, 4-bit LoRA training config, held-out harmless/red-team prompts,
-refusal and capability evaluation, safetensors merge script, and an upload command
-that defaults to dry-run and requires a passing report plus explicit confirmation.
-The data builder was run against the public OASST1 train/validation splits: it formed
-55,673 prompt/response pairs; 22,297 passed content/provenance filters; the configured
-10,000-row cap selected 9,521 training and 479 evaluation examples, including all five
-project-authored hard-line refusal examples in training and none in evaluation. It removed 29,435
-non-English pairs, 1,963 deleted/negative-review pairs, 382 refusal openers, 185
-lecture openers, 1,332 short pairs, 44 long pairs, 22 duplicates, and 13 responses
-without letters; the cap removed another 12,297. These are data-preparation counts,
-not model quality measurements.
-The QLoRA config targets a CUDA T4 with 16 GB VRAM using microbatch 1, accumulation
-16, 1,024-token sequences, and gradient checkpointing. T4 fit and quality are not
-verified here; if memory is insufficient, lower `model.max_length` before increasing
-effective batch size.
+The repo includes the TACO stream/filter pipeline, deterministic train/eval split,
+OS-sandboxed Python syntax/test checks, QLoRA trainer, candidate sample script,
+HumanEval/MBPP + refusal + MMLU/GSM8K evaluation and release gates, safetensors merge,
+and dry-run-only Hub uploader. Generated data and model metrics are not claimed.
 
-SFT data sources and their licenses are tracked in [`../DATA_SOURCES.md`](../DATA_SOURCES.md).
-The builder excludes rows marked synthetic or carrying a model name, refusals, and
-generic lecture openers; it keeps the project-authored minor-safety and mass-casualty
-weapon refusal examples in training. The optional DPO stage was not implemented.
+The target is a 16 GB CUDA T4 with 4-bit NF4 loading, sequence length 2,048,
+microbatch 1, gradient accumulation 16, and gradient checkpointing. Install
+`bubblewrap` in the Linux runtime so tested code runs in a no-network namespace.
+The exact setup, training, evaluation and merge commands are in the README's
+"Qwen Coder fine-tuning experiment" section. Candidate sample output must be reviewed
+before relying on the base selection. The optional DPO round was not implemented.
 
 ## Stage 6: knowledge distillation
 

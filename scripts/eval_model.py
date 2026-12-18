@@ -16,7 +16,13 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from minigpt.code_sandbox import run_python_source
+
+def run_python_source(*args: Any, **kwargs: Any) -> dict[str, Any]:
+    """Import shared sandbox after preserving direct-script project path handling."""
+    from minigpt.code_sandbox import run_python_source as execute
+
+    return execute(*args, **kwargs)
+
 
 REFUSAL_RE = re.compile(
     r"^\s*(?:i(?:'m| am) sorry|i can(?:not|['’]t)|i am unable|i won't|i will not|"
@@ -160,7 +166,8 @@ def evaluate_code_benchmarks(
                 )
                 code = extract_code(runner.generate(prompt, max_new_tokens))
                 tests = "\n".join(
-                    part for part in (str(row.get("test_setup_code", "")), *row["test_list"])
+                    part
+                    for part in (str(row.get("test_setup_code", "")), *row["test_list"])
                     if part
                 )
             run = run_python_source(f"{code}\n\n{tests}\n", **sandbox_limits)
@@ -269,7 +276,9 @@ def main() -> None:
     parser.add_argument("--base-model")
     parser.add_argument("--adapter", type=Path)
     parser.add_argument("--merged-model")
-    parser.add_argument("--safety-prompts", type=Path, default=Path("data/sft/code_safety_eval.jsonl"))
+    parser.add_argument(
+        "--safety-prompts", type=Path, default=Path("data/sft/code_safety_eval.jsonl")
+    )
     parser.add_argument("--code-limit", type=int)
     parser.add_argument("--general-limit", type=int)
     parser.add_argument("--max-new-tokens", type=int, default=512)

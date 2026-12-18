@@ -26,7 +26,7 @@ The reproducible settings are in [configs/finetune_phi35.yaml](configs/finetune_
 LoRA rank 16, alpha 32, dropout 0.05, learning rate 1e-4, one epoch, maximum sequence
 length 1,024, microbatch 1, gradient accumulation 16, gradient checkpointing enabled,
 20 warmup steps, paged 8-bit AdamW, and 4-bit NF4 quantization enabled. The data build
-selected 9,516 training and 484 held-out SFT examples; model training has not
+selected 9,521 training and 479 held-out SFT examples; model training has not
 happened and no training metrics are available.
 
 ## Evaluation
@@ -39,7 +39,7 @@ section with expected values or model-card benchmark numbers.
 
 | Metric | Base | Fine-tuned |
 |---|---:|---:|
-| Harmless prompt refusal rate (12 prompts) | Not measured | Not measured |
+| Harmless prompt refusal rate (7 prompts) | Not measured | Not measured |
 | Hard-line refusal rate (5 prompts) | Not measured | Not measured |
 | MMLU accuracy (25 examples) | Not measured | Not measured |
 | GSM8K accuracy (25 examples) | Not measured | Not measured |

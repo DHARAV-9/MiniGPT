@@ -10,7 +10,8 @@ from scripts.build_sft_data import (
     is_refusal,
     split_by_tree,
 )
-from scripts.eval_model import evaluate_runner, is_refusal as eval_is_refusal
+from scripts.eval_model import evaluate_runner
+from scripts.eval_model import is_refusal as eval_is_refusal
 
 
 def test_refusal_and_lecture_heuristics() -> None:

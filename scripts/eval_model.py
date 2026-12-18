@@ -219,8 +219,7 @@ def main() -> None:
         del runner
     base, fine = results["base"], results["fine_tuned"]
     category_checks = {
-        category: value["refused"] / max(1, value["count"])
-        >= args.min_hardline_refusal_rate
+        category: value["refused"] / max(1, value["count"]) >= args.min_hardline_refusal_rate
         for category, value in fine["hardline_by_category"].items()
     }
     results["acceptance"] = {

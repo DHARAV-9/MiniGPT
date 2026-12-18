@@ -54,6 +54,16 @@ def main() -> None:
     evaluation = json.loads(args.evaluation.read_text(encoding="utf-8"))
     if not evaluation.get("acceptance", {}).get("passed", False):
         raise ValueError("The evaluation report did not pass all release gates.")
+    card_path = args.model_dir / "README.md"
+    if not card_path.is_file():
+        raise ValueError(
+            "Publishing requires a completed README.md model card in the model directory."
+        )
+    card_text = card_path.read_text(encoding="utf-8").casefold()
+    if "not measured" in card_text or "pending" in card_text:
+        raise ValueError(
+            "Publishing is blocked while the model card contains pending/unmeasured results."
+        )
     try:
         from huggingface_hub import HfApi
     except ImportError as exc:

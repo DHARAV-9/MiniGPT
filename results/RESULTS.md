@@ -17,8 +17,9 @@ for this T4-oriented setup. Full terms and links are in [`../DATA_SOURCES.md`](.
 ### Run status and measurements
 
 No model training or base/fine-tuned evaluation was run on this host. It is an arm64
-Apple M4 Pro with PyTorch 2.15.0, CUDA unavailable, and MPS unavailable; the optional
-PEFT/TRL/bitsandbytes stack is not installed. Accordingly, there are no measured
+Apple M4 Pro with PyTorch 2.15.0, CUDA unavailable, and MPS unavailable. PEFT, TRL, datasets, and Accelerate were installed
+for code-path checks, but no compatible GPU was available to load and train the base model.
+Accordingly, there are no measured
 refusal rates, MMLU/GSM8K scores, or training metrics for this stage. No model was
 merged or published. `MODEL_CARD.md` marks all these results as pending rather than
 filling them with expected values.
@@ -29,12 +30,12 @@ refusal and capability evaluation, safetensors merge script, and an upload comma
 that defaults to dry-run and requires a passing report plus explicit confirmation.
 The data builder was run against the public OASST1 train/validation splits: it formed
 55,673 prompt/response pairs; 22,297 passed content/provenance filters; the configured
-10,000-row cap selected 9,516 training and 484 evaluation examples. It removed 29,435
+10,000-row cap selected 9,521 training and 479 evaluation examples, including all five
+project-authored hard-line refusal examples in training and none in evaluation. It removed 29,435
 non-English pairs, 1,963 deleted/negative-review pairs, 382 refusal openers, 185
 lecture openers, 1,332 short pairs, 44 long pairs, 22 duplicates, and 13 responses
 without letters; the cap removed another 12,297. These are data-preparation counts,
-not model quality measurements. All five authored hard-line refusals are in the
-training partition.
+not model quality measurements.
 The QLoRA config targets a CUDA T4 with 16 GB VRAM using microbatch 1, accumulation
 16, 1,024-token sequences, and gradient checkpointing. T4 fit and quality are not
 verified here; if memory is insufficient, lower `model.max_length` before increasing

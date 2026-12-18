@@ -19,11 +19,11 @@ The release must also include that notice. Sources: [model card](https://hugging
 | `microsoft/Phi-3.5-mini-instruct` (3.8B) | MIT: derivatives may be modified, published, redistributed, sublicensed, and sold; keep copyright and permission notice. Model card also cautions against implying Microsoft trademark sponsorship. | Selected. MIT is permissive, the model is instruction tuned, and Phi-3 is supported by Transformers. |
 | `Qwen/Qwen2.5-3B` (3.09B) | Qwen Research License: derivative creation and distribution are allowed only for non-commercial purposes without a separate commercial license; recipients must get the agreement and “Built with Qwen” notice. | Rejected: does not meet the preferred permissive commercial redistribution terms. |
 | `mistralai/Ministral-3-3B-Base-2512` (3.4B language model plus 0.4B vision encoder) | Apache 2.0: commercial use and derivative redistribution are allowed subject to the license, notices, and change attribution. | Not selected: its current model card requires Transformers 5 support; Phi offers a more established text fine-tuning path for the requested T4 environment. |
-| `tiiuae/Falcon3-3B-Base` | TII Falcon-LLM License 2.0, not Apache 2.0 or MIT. | Rejected: outside the requested permissive-license preference. |
+| `tiiuae/Falcon3-3B-Base` | TII Falcon-LLM License 2.0 permits derivative works and redistribution, subject to the TII Acceptable Use Policy, providing recipients the license, modified-file notices, retained notices, and a TII attribution in public statements. | Rejected: custom use-based terms do not meet the requested Apache/MIT preference. |
 
 All license claims above were checked against the linked model cards or upstream
-license files on 2026-12-18. This records the project’s interpretation, not legal
-advice.
+license files, including the linked TII terms page, on 2026-12-18. This records the project’s interpretation, not legal
+advice. See the [TII Falcon terms](https://falconllm.tii.ae/falcon-terms-and-conditions.html).
 
 ## Fine-tuning data
 

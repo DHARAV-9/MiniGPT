@@ -112,7 +112,12 @@ def filter_pairs(
         ):
             counts["synthetic_or_model_generated"] += 1
             continue
-        if answer.get("deleted") is True or answer.get("review_result") is False:
+        if (
+            answer.get("deleted") is True
+            or answer.get("review_result") is False
+            or prompt_row.get("deleted") is True
+            or prompt_row.get("review_result") is False
+        ):
             counts["deleted_or_negative_review"] += 1
             continue
         if answer.get("lang", "en") != "en" or prompt_row.get("lang", "en") != "en":
@@ -197,11 +202,15 @@ def build_data(config_path: Path) -> dict[str, Any]:
         max_chars=int(data_cfg.get("max_chars", 6000)),
     )
     eligible_count = len(filtered)
-    random.Random(int(data_cfg["seed"])).shuffle(filtered)
+    safety_rows = [row for row in filtered if row.get("source") == "project-authored-safety"]
+    regular_rows = [row for row in filtered if row.get("source") != "project-authored-safety"]
+    random.Random(int(data_cfg["seed"])).shuffle(regular_rows)
     max_examples = int(data_cfg.get("max_examples", 0))
     if max_examples > 0:
-        counts["max_examples_cap"] += max(0, len(filtered) - max_examples)
-        filtered = filtered[:max_examples]
+        regular_cap = max(0, max_examples - len(safety_rows))
+        counts["max_examples_cap"] += max(0, len(regular_rows) - regular_cap)
+        regular_rows = regular_rows[:regular_cap]
+    filtered = safety_rows + regular_rows
     train, evaluation = split_by_tree(
         filtered, float(data_cfg["eval_fraction"]), int(data_cfg["seed"])
     )

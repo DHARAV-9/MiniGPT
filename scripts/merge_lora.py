@@ -38,6 +38,11 @@ def merge_adapter(
     tokenizer.save_pretrained(output_dir)
     license_src = ROOT_DIR / "model_assets" / "PHI-3.5-MINI-LICENSE.txt"
     shutil.copyfile(license_src, output_dir / "LICENSE")
+    sources_src = ROOT_DIR / "DATA_SOURCES.md"
+    shutil.copyfile(sources_src, output_dir / "DATA_SOURCES.md")
+    card_src = ROOT_DIR / "MODEL_CARD.md"
+    shutil.copyfile(card_src, output_dir / "MODEL_CARD.md")
+    shutil.copyfile(card_src, output_dir / "README.md")
     print(f"Merged safetensors model written to {output_dir}")
 
 

@@ -26,6 +26,9 @@ class GPTConfig:
     dropout: float = 0.2
     bias: bool = False
     tie_weights: bool = True
+    use_sdpa: bool = True
+    use_rope: bool = False
+    use_rmsnorm: bool = False
 
     def __post_init__(self) -> None:
         if self.vocab_size <= 0:
@@ -103,6 +106,7 @@ class DataConfig:
 
     path: str = "data/processed"
     tokenizer: str = "char"
+    bpe_vocab_size: int = 4096
 
     def __post_init__(self) -> None:
         if not self.path or not self.path.strip():
@@ -110,6 +114,10 @@ class DataConfig:
         if self.tokenizer not in VALID_TOKENIZERS:
             raise ValueError(
                 f"tokenizer must be one of {sorted(VALID_TOKENIZERS)}, got '{self.tokenizer}'"
+            )
+        if not 4096 <= self.bpe_vocab_size <= 8192:
+            raise ValueError(
+                f"bpe_vocab_size must be between 4096 and 8192, got {self.bpe_vocab_size}"
             )
 
 

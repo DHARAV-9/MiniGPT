@@ -68,6 +68,21 @@ def test_char_tokenizer_errors() -> None:
         tok.decode([0, 999])
 
 
-def test_bpe_tokenizer_stub() -> None:
-    with pytest.raises(NotImplementedError):
-        BPETokenizer()
+def test_bpe_tokenizer_round_trip_save_load(tmp_path: Path) -> None:
+    pytest.importorskip("tokenizers")
+    corpus = "Romeo and Juliet speak, and then they leave.\n" * 100
+    tok = BPETokenizer.fit(corpus, vocab_size=4096)
+    sample = "Romeo, then Juliet! café.\n"
+    assert tok.decode(tok.encode(sample)) == sample
+    path = tmp_path / "bpe.json"
+    tok.save(path)
+    loaded = BPETokenizer.load(path)
+    dispatched = load_tokenizer(path)
+    assert loaded.vocab_size == tok.vocab_size
+    assert loaded.encode(sample) == tok.encode(sample)
+    assert dispatched.decode(dispatched.encode(sample)) == sample
+
+
+def test_bpe_vocab_size_validation() -> None:
+    with pytest.raises(ValueError, match="4096 and 8192"):
+        BPETokenizer.fit("text", vocab_size=2048)

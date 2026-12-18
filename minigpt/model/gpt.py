@@ -15,9 +15,10 @@ from minigpt.model.block import TransformerBlock
 class GPT(nn.Module):
     """Decoder-only transformer for next-token prediction."""
 
-    def __init__(self, config: GPTConfig, use_sdpa: bool = False) -> None:
+    def __init__(self, config: GPTConfig, use_sdpa: bool | None = None) -> None:
         super().__init__()
         self.config = config
+        use_sdpa = config.use_sdpa if use_sdpa is None else use_sdpa
         self.token_embedding = nn.Embedding(config.vocab_size, config.n_embd)
         self.position_embedding = nn.Embedding(config.block_size, config.n_embd)
         self.embedding_dropout = nn.Dropout(config.dropout)

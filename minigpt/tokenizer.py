@@ -163,29 +163,82 @@ class CharTokenizer(Tokenizer):
 
 
 class BPETokenizer(Tokenizer):
-    """Subword BPE tokenizer stub (planned for a later enhancement stage)."""
+    """Byte-level BPE tokenizer backed by Hugging Face tokenizers."""
 
-    def __init__(self, *args: object, **kwargs: object) -> None:
-        raise NotImplementedError(
-            "BPETokenizer is a stub for a future stage. Use CharTokenizer ('char') for now."
+    def __init__(self, backend: object) -> None:
+        self._backend = backend
+
+    @classmethod
+    def fit(cls, text: str, vocab_size: int = 4096) -> BPETokenizer:
+        """Train byte-level BPE on the supplied training text only."""
+        if not text:
+            raise ValueError("Cannot fit BPETokenizer on empty text.")
+        if not 4096 <= vocab_size <= 8192:
+            raise ValueError(f"vocab_size must be between 4096 and 8192, got {vocab_size}")
+        try:
+            from tokenizers import Tokenizer as BackendTokenizer
+            from tokenizers import decoders, models, pre_tokenizers, trainers
+        except ImportError as exc:
+            raise ImportError(
+                "BPE support requires the optional 'tokenizers' package. "
+                "Install it with `pip install -e '.[bpe]'`."
+            ) from exc
+
+        backend = BackendTokenizer(models.BPE(unk_token="<unk>"))
+        byte_level = pre_tokenizers.ByteLevel(add_prefix_space=False)
+        backend.pre_tokenizer = byte_level
+        backend.decoder = decoders.ByteLevel()
+        trainer = trainers.BpeTrainer(
+            vocab_size=vocab_size,
+            min_frequency=2,
+            special_tokens=["<unk>"],
+            initial_alphabet=pre_tokenizers.ByteLevel.alphabet(),
         )
+        backend.train_from_iterator([text], trainer=trainer)
+        return cls(backend)
+
+    @classmethod
+    def _from_backend_json(cls, backend_json: str) -> BPETokenizer:
+        """Restore a tokenizers backend from serialized JSON."""
+        try:
+            from tokenizers import Tokenizer as BackendTokenizer
+        except ImportError as exc:
+            raise ImportError(
+                "Loading BPE tokenizers requires `tokenizers`; install `.[bpe]`."
+            ) from exc
+        return cls(BackendTokenizer.from_str(backend_json))
 
     @property
     def vocab_size(self) -> int:
-        raise NotImplementedError("BPETokenizer is not yet implemented.")
+        return self._backend.get_vocab_size()  # type: ignore[attr-defined,no-any-return]
 
     def encode(self, text: str) -> list[int]:
-        raise NotImplementedError("BPETokenizer is not yet implemented.")
+        return self._backend.encode(text).ids  # type: ignore[attr-defined,no-any-return]
 
     def decode(self, ids: Sequence[int]) -> str:
-        raise NotImplementedError("BPETokenizer is not yet implemented.")
+        return self._backend.decode([int(idx) for idx in ids])  # type: ignore[attr-defined,no-any-return]
 
     def save(self, path: str | Path) -> None:
-        raise NotImplementedError("BPETokenizer is not yet implemented.")
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "type": "bpe",
+            "vocab_size": self.vocab_size,
+            "backend": json.loads(self._backend.to_str()),  # type: ignore[attr-defined]
+        }
+        with out_path.open("w", encoding="utf-8") as stream:
+            json.dump(payload, stream, ensure_ascii=False, indent=2)
 
     @classmethod
     def load(cls, path: str | Path) -> BPETokenizer:
-        raise NotImplementedError("BPETokenizer is not yet implemented.")
+        in_path = Path(path)
+        if not in_path.is_file():
+            raise FileNotFoundError(f"Tokenizer file not found: {in_path}")
+        with in_path.open("r", encoding="utf-8") as stream:
+            payload = json.load(stream)
+        if payload.get("type") != "bpe" or not isinstance(payload.get("backend"), dict):
+            raise ValueError("Invalid BPE tokenizer JSON: expected a 'backend' mapping.")
+        return cls._from_backend_json(json.dumps(payload["backend"], ensure_ascii=False))
 
 
 def load_tokenizer(path: str | Path) -> Tokenizer:

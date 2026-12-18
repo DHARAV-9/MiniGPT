@@ -24,6 +24,7 @@ def prepare_data(
     out_dir: str | Path = "data/processed",
     tokenizer_type: str = "char",
     val_frac: float = 0.1,
+    bpe_vocab_size: int = 4096,
 ) -> dict[str, object]:
     """Split raw text into train/val, fit tokenizer on train only, and save binary outputs."""
     src_path = Path(input_path)
@@ -57,22 +58,18 @@ def prepare_data(
     if tokenizer_type == "char":
         tokenizer = CharTokenizer.fit(train_text)
     elif tokenizer_type == "bpe":
-        raise NotImplementedError(
-            "BPE tokenizer is not yet implemented (planned for a later stage). "
-            "Use --tokenizer char."
-        )
+        tokenizer = BPETokenizer.fit(train_text, vocab_size=bpe_vocab_size)
     else:
         raise ValueError(f"Unsupported tokenizer '{tokenizer_type}'. Choose 'char' or 'bpe'.")
-
-    if isinstance(tokenizer, BPETokenizer):
-        raise NotImplementedError("BPETokenizer is not yet implemented.")
 
     if tokenizer.vocab_size > np.iinfo(np.uint16).max:
         raise ValueError(
             f"vocab_size ({tokenizer.vocab_size}) exceeds uint16 max ({np.iinfo(np.uint16).max})."
         )
 
-    unknown_val_chars = tokenizer.find_unknown_chars(val_text)
+    unknown_val_chars = (
+        tokenizer.find_unknown_chars(val_text) if isinstance(tokenizer, CharTokenizer) else {}
+    )
     if unknown_val_chars:
         logger.warning(
             "Validation split contains %d character type(s) absent from training split (%s); "
@@ -96,6 +93,7 @@ def prepare_data(
     meta: dict[str, object] = {
         "input_file": str(src_path),
         "tokenizer": tokenizer_type,
+        "bpe_vocab_size": bpe_vocab_size if tokenizer_type == "bpe" else None,
         "vocab_size": tokenizer.vocab_size,
         "val_frac": val_frac,
         "train_chars": len(train_text),
@@ -144,6 +142,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Tokenizer type to fit on the training split (default: char).",
     )
     parser.add_argument(
+        "--vocab_size",
+        type=int,
+        default=4096,
+        help="BPE target vocabulary size from 4096 to 8192 (default: 4096).",
+    )
+    parser.add_argument(
         "--val_frac",
         type=float,
         default=0.1,
@@ -165,6 +169,7 @@ def main(argv: list[str] | None = None) -> None:
         out_dir=args.out_dir,
         tokenizer_type=args.tokenizer,
         val_frac=args.val_frac,
+        bpe_vocab_size=args.vocab_size,
     )
 
 

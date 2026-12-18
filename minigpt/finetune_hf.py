@@ -103,7 +103,8 @@ def train(config_path: str | Path, resume_from_checkpoint: str | None = None) ->
         gradient_accumulation_steps=int(train_cfg["gradient_accumulation_steps"]),
         gradient_checkpointing=bool(train_cfg["gradient_checkpointing"]),
         gradient_checkpointing_kwargs={"use_reentrant": False},
-        warmup_ratio=float(train_cfg["warmup_ratio"]),
+        warmup_steps=int(train_cfg["warmup_steps"]),
+        optim=train_cfg["optimizer"],
         weight_decay=float(train_cfg["weight_decay"]),
         logging_steps=int(train_cfg["logging_steps"]),
         save_total_limit=int(train_cfg["save_total_limit"]),
@@ -116,7 +117,6 @@ def train(config_path: str | Path, resume_from_checkpoint: str | None = None) ->
         packing=False,
         report_to="none",
         seed=int(data_cfg["seed"]),
-        save_safetensors=True,
     )
     trainer = SFTTrainer(
         model=model,

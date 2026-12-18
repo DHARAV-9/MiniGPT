@@ -27,6 +27,14 @@ The repository now contains the OASST1 provenance filter, project-authored hard-
 refusal examples, 4-bit LoRA training config, held-out harmless/red-team prompts,
 refusal and capability evaluation, safetensors merge script, and an upload command
 that defaults to dry-run and requires a passing report plus explicit confirmation.
+The data builder was run against the public OASST1 train/validation splits: it formed
+55,673 prompt/response pairs; 22,297 passed content/provenance filters; the configured
+10,000-row cap selected 9,516 training and 484 evaluation examples. It removed 29,435
+non-English pairs, 1,963 deleted/negative-review pairs, 382 refusal openers, 185
+lecture openers, 1,332 short pairs, 44 long pairs, 22 duplicates, and 13 responses
+without letters; the cap removed another 12,297. These are data-preparation counts,
+not model quality measurements. All five authored hard-line refusals are in the
+training partition.
 The QLoRA config targets a CUDA T4 with 16 GB VRAM using microbatch 1, accumulation
 16, 1,024-token sequences, and gradient checkpointing. T4 fit and quality are not
 verified here; if memory is insufficient, lower `model.max_length` before increasing

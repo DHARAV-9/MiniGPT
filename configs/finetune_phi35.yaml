@@ -18,6 +18,8 @@ data:
   train_path: data/sft/train.jsonl
   eval_path: data/sft/eval.jsonl
   max_examples: 10000
+  min_chars: 20
+  max_chars: 6000
   eval_fraction: 0.05
   seed: 1337
 
@@ -29,7 +31,8 @@ training:
   per_device_eval_batch_size: 1
   gradient_accumulation_steps: 16
   gradient_checkpointing: true
-  warmup_ratio: 0.03
+  warmup_steps: 20
+  optimizer: paged_adamw_8bit
   weight_decay: 0.0
   logging_steps: 25
   save_total_limit: 2

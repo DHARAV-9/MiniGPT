@@ -25,8 +25,9 @@ fine-tune, not a safety certification.
 The reproducible settings are in [configs/finetune_phi35.yaml](configs/finetune_phi35.yaml):
 LoRA rank 16, alpha 32, dropout 0.05, learning rate 1e-4, one epoch, maximum sequence
 length 1,024, microbatch 1, gradient accumulation 16, gradient checkpointing enabled,
-and 4-bit NF4 quantization enabled. The actual number of examples and training
-metrics must be copied from `data/sft/stats.json` and the training run output.
+20 warmup steps, paged 8-bit AdamW, and 4-bit NF4 quantization enabled. The data build
+selected 9,516 training and 484 held-out SFT examples; model training has not
+happened and no training metrics are available.
 
 ## Evaluation
 

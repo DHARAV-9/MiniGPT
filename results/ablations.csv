@@ -1,0 +1,11 @@
+factor,setting,value,steps,seed,val_loss
+n_layer,baseline,4,30,1337,2.905149
+n_layer,variant,2,30,1337,2.916229
+n_head,baseline,4,30,1337,2.905149
+n_head,variant,2,30,1337,2.904476
+n_embd,baseline,128,30,1337,2.905149
+n_embd,variant,64,30,1337,3.341615
+block_size,baseline,128,30,1337,2.905149
+block_size,variant,64,30,1337,2.939587
+dropout,baseline,0.1,30,1337,2.905149
+dropout,variant,0.0,30,1337,2.897494

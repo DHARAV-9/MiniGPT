@@ -180,22 +180,34 @@ During training you will see train and validation loss, plus a short generated s
 
 ## Results
 
-> Fill this section in after your own training run.
+Measured locally on TinyShakespeare with the `tiny` config (CPU only; MPS and CUDA
+were unavailable). This is a 2,000-step fallback run, not the requested full `small`
+run; see [`results/RESULTS.md`](results/RESULTS.md) for the hardware, training time,
+ablation measurements, and generated samples.
 
 | Config | Dataset | Steps | Train loss | Val loss | Perplexity |
-| small | TinyShakespeare (char) | 5000 | _TBD_ | _TBD_ | _TBD_ |
+|---|---|---:|---:|---:|---:|
+| tiny | TinyShakespeare (char) | 2,000 | 1.8108 | 1.9239 | 6.8475 |
 
 **Loss curve:**
 
-```
-![loss curve](docs/loss_curve.png)
-```
+![Tiny config train and validation loss](docs/loss_curve.png)
 
-**Sample output** (`temperature=0.8`, `top_k=40`):
+**Sample output** at `temperature=0.8`, `top_k=40`:
 
 ```
-<paste a generated sample here>
+ROMEO:
+I it you--usen you sue doo-morrit thee
+They a shall he had the'e more my moseld.
+
+MENEE O:
+Nome of the compe the cordy: yell my may be me
+This geart and you, me not and is of of You mides
 ```
+
+Tiny did not reach the small-config validation-loss target; the full small run was
+not performed because this environment has no GPU and the reusable training CLI is
+not present yet.
 
 ## Testing
 

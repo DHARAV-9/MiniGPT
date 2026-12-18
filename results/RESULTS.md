@@ -1,5 +1,47 @@
 # MiniGPT Stage 4–5 Results
 
+## Stage 6: knowledge distillation
+
+The teacher was `distilbert/distilgpt2`, revision
+`2290a62682d06624634c1f46a6ad5be0f47f38aa`. Its Hugging Face model card declares
+Apache 2.0 ([model card](https://huggingface.co/distilbert/distilgpt2)). The data
+generator verified that license against Hub metadata and wrote the teacher ID,
+license, revision, and generation settings into each JSONL record. No closed API was
+used. Sampling used temperature 0.8, top-k 40, top-p 0.95, and 32 maximum new tokens.
+Of 60 Tiny Shakespeare continuation prompts, 52 responses passed empty, length,
+looping, and duplicate filters.
+
+Sequence-mode MiniGPT training used a 4,096-token BPE tokenizer, 100 optimizer steps,
+45 training responses, 7 held-out responses, and CPU. Training took 1.52 seconds on
+an arm64 Apple M4 Pro with PyTorch 2.15.0; CUDA and MPS were unavailable.
+
+| Model | Held-out response loss | Perplexity | Exact match |
+|---|---:|---:|---|
+| Baseline MiniGPT (initial weights) | 8.3532 | 4,243.82 | Not applicable |
+| Sequence-distilled MiniGPT | 6.4540 | 635.24 | Not applicable |
+| DistilGPT2 teacher | 2.8216 | 16.80 | Not applicable |
+
+The student loss and perplexity use the student's 4,096-token BPE vocabulary. The
+teacher metrics use its GPT-2 tokenizer and are therefore not directly comparable;
+the table records each model's measured response-token cross entropy in its own token
+space. There are no reference answers, so task accuracy/exact match does not apply.
+The validation set has only 7 synthetic continuation prompts and the student was
+trained for 100 steps; these measurements verify the pipeline and loss masking, not
+generalization or quality. The distilled student's held-out loss improved versus its
+initial weights, while the teacher remained substantially lower in its own token
+space. Detailed measurements are in [`distillation.csv`](distillation.csv), and the
+run metadata is stored with the ignored checkpoint artifacts under
+`checkpoints/distill_sequence_cpu/`.
+
+The logit mode implements temperature-scaled KL over cached teacher top-k logits plus
+response-only CE and checks exact tokenizer vocabulary/ID equality before training.
+The included logit configuration expects the generated teacher tokenizer file. The
+one-step logit smoke run used top-k 32, alpha 0.7, and temperature 2.0. Its recorded
+validation loss decreased from 10.8204 at initialization to 10.7210 after the step;
+the run metadata recorded `mps` as its device. This is only a code-path check. The HF
+LoRA student option is implemented but was not run. This experiment does not measure
+bits per character or human preference.
+
 ## Training run
 
 CUDA and MPS were unavailable, so I ran the complete `tiny` preset on CPU. The

@@ -7,10 +7,10 @@ distill:
   student_type: minigpt
   student_config: configs/tiny_bpe.yaml
   tokenizer_path: data/processed_bpe/tokenizer.json
-  max_steps: 12
+  max_steps: 100
   learning_rate: 0.0003
-  batch_size: 2
-  validation_fraction: 0.2
+  batch_size: 4
+  validation_fraction: 0.15
   seed: 1337
   data_path: data/distill/teacher_data.jsonl
   output_dir: checkpoints/distill_sequence_cpu

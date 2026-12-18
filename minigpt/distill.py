@@ -221,7 +221,7 @@ def _cached_teacher_topk(
         teacher_logits = (
             teacher(input_ids=x).logits if not isinstance(teacher, GPT) else teacher(x)[0]
         )
-    selected = teacher_logits[mask[0]]
+    selected = teacher_logits[0][mask[0]]
     k = min(top_k, selected.size(-1))
     values, ids = selected.topk(k, dim=-1)
     payload = {"ids": ids.cpu(), "logits": values.cpu()}

@@ -234,6 +234,29 @@ token losses use different token units; compare bits-per-character instead.
 Validation bits per character over 100 batches: **2.7882 (char)** and **2.2738
 (BPE)**. Token-level losses and perplexities are not directly comparable.
 
+### Knowledge distillation
+
+The optional distillation pipeline uses open-weight Hugging Face teachers. The
+default teacher is [`distilbert/distilgpt2`](https://huggingface.co/distilbert/distilgpt2),
+whose model card declares Apache 2.0. The data generator checks Hub license metadata
+against its allowlist and records the model revision, license, and sampling settings
+with each response. It supports response-only sequence training and top-k cached
+logit distillation; logit mode requires an identical teacher/student tokenizer.
+Install the extra with `pip install -e '.[distill]'`.
+
+```bash
+python scripts/generate_teacher_data.py --prompts data/distill/prompts.txt
+python -m minigpt.distill --config configs/distill_sequence.yaml
+python scripts/evaluate_distillation.py \
+  --config configs/distill_sequence.yaml \
+  --baseline checkpoints/distill_sequence/baseline.pt \
+  --distilled checkpoints/distill_sequence/student.pt
+```
+
+The measured CPU run, teacher license note, and evaluation limitations are in
+[`results/RESULTS.md`](results/RESULTS.md). This small sequence run is a pipeline
+demonstration, not a general quality benchmark.
+
 **Loss curve:**
 
 ![Tiny config train and validation loss](docs/loss_curve.png)

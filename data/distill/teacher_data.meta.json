@@ -9,7 +9,7 @@
     "top_k": 40,
     "top_p": 0.95,
     "seed": 1337,
-    "batch_size": 2
+    "batch_size": 4
   },
   "prompt_source": "data/distill/prompts.txt",
   "tokenizer_path": "data/distill/teacher_data.tokenizer.json"

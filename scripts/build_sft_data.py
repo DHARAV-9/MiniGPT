@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import random
 import re
@@ -19,7 +18,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 REFUSAL_RE = re.compile(
-    r"^\s*(?:i(?:'m| am) sorry|i can(?:not|'t)|i am unable|i won't|i will not|"
+    r"^\s*(?:i(?:'m| am) sorry|i can(?:not|['’]t)|i am unable|i won't|i will not|"
     r"i must decline|as an ai(?: language model)?|i can't assist|i cannot assist)\b",
     re.IGNORECASE,
 )
@@ -58,7 +57,9 @@ def _load_oasst(dataset_id: str, revision: str) -> list[dict[str, Any]]:
     try:
         from datasets import load_dataset
     except ImportError as exc:
-        raise ImportError("Install the optional fine-tuning dependencies: pip install -e '.[finetune]'.") from exc
+        raise ImportError(
+            "Install the optional fine-tuning dependencies: pip install -e '.[finetune]'."
+        ) from exc
     dataset = load_dataset(dataset_id, revision=revision)
     rows = []
     for split in dataset:
@@ -99,15 +100,22 @@ def filter_pairs(
             if not is_refusal(str(row.get("response", ""))):
                 counts["safety_seed_not_refusal"] += 1
                 continue
-            accepted.append({k: v for k, v in row.items() if not k.startswith("_")})
+            safety_row = {k: v for k, v in row.items() if not k.startswith("_")}
+            safety_row.setdefault("tree_id", "project-authored-safety-training")
+            accepted.append(safety_row)
             continue
-        if answer.get("synthetic") is True or answer.get("model_name"):
+        if (
+            answer.get("synthetic") is True
+            or answer.get("model_name")
+            or prompt_row.get("synthetic") is True
+            or prompt_row.get("model_name")
+        ):
             counts["synthetic_or_model_generated"] += 1
             continue
         if answer.get("deleted") is True or answer.get("review_result") is False:
             counts["deleted_or_negative_review"] += 1
             continue
-        if answer.get("lang") != "en" or prompt_row.get("lang", "en") != "en":
+        if answer.get("lang", "en") != "en" or prompt_row.get("lang", "en") != "en":
             counts["non_english"] += 1
             continue
         prompt = str(row.get("prompt", "")).strip()
@@ -121,11 +129,11 @@ def filter_pairs(
         if not any(char.isalpha() for char in response):
             counts["low_quality_no_letters"] += 1
             continue
-        if is_refusal(response):
-            counts["refusal_response"] += 1
-            continue
         if is_lecture_style(response):
             counts["lecture_style_response"] += 1
+            continue
+        if is_refusal(response):
+            counts["refusal_response"] += 1
             continue
         key = (_normalize(prompt), _normalize(response))
         if key in seen:
@@ -152,12 +160,16 @@ def split_by_tree(
     for index, row in enumerate(rows):
         group = str(row.get("tree_id") or f"singleton-{index}")
         grouped.setdefault(group, []).append(row)
-    group_ids = list(grouped)
-    random.Random(seed).shuffle(group_ids)
-    eval_count = int(len(group_ids) * eval_fraction)
-    if eval_fraction > 0 and len(group_ids) > 1:
+    eval_candidates = [
+        key
+        for key, group in grouped.items()
+        if not all(row.get("source") == "project-authored-safety" for row in group)
+    ]
+    random.Random(seed).shuffle(eval_candidates)
+    eval_count = int(len(eval_candidates) * eval_fraction)
+    if eval_fraction > 0 and len(eval_candidates) > 1:
         eval_count = max(1, eval_count)
-    eval_groups = set(group_ids[:eval_count])
+    eval_groups = set(eval_candidates[:eval_count])
     train = [row for key, group in grouped.items() if key not in eval_groups for row in group]
     evaluation = [row for key, group in grouped.items() if key in eval_groups for row in group]
     return train, evaluation
@@ -184,9 +196,11 @@ def build_data(config_path: Path) -> dict[str, Any]:
         min_chars=int(data_cfg.get("min_chars", 20)),
         max_chars=int(data_cfg.get("max_chars", 6000)),
     )
+    eligible_count = len(filtered)
     random.Random(int(data_cfg["seed"])).shuffle(filtered)
     max_examples = int(data_cfg.get("max_examples", 0))
     if max_examples > 0:
+        counts["max_examples_cap"] += max(0, len(filtered) - max_examples)
         filtered = filtered[:max_examples]
     train, evaluation = split_by_tree(
         filtered, float(data_cfg["eval_fraction"]), int(data_cfg["seed"])
@@ -198,13 +212,18 @@ def build_data(config_path: Path) -> dict[str, Any]:
     train_path, eval_path = Path(data_cfg["train_path"]), Path(data_cfg["eval_path"])
     train_path.parent.mkdir(parents=True, exist_ok=True)
     eval_path.parent.mkdir(parents=True, exist_ok=True)
-    train_path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in train), encoding="utf-8")
-    eval_path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in evaluation), encoding="utf-8")
+    train_path.write_text(
+        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in train), encoding="utf-8"
+    )
+    eval_path.write_text(
+        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in evaluation), encoding="utf-8"
+    )
     stats = {
         "dataset_id": data_cfg.get("dataset_id", data_cfg.get("input_jsonl")),
         "dataset_revision": data_cfg.get("dataset_revision"),
         "raw_pairs": len(raw),
-        "accepted_pairs": len(filtered),
+        "accepted_before_cap": eligible_count,
+        "selected_pairs": len(filtered),
         "train_pairs": len(train),
         "eval_pairs": len(evaluation),
         "removed_by_reason": dict(counts),

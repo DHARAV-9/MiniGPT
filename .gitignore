@@ -12,7 +12,11 @@ __pycache__/
 data/raw/
 data/processed/
 data/processed_*/
+data/sft/train.jsonl
+data/sft/eval.jsonl
+data/sft/stats.json
 checkpoints/
+artifacts/
 
 # OS
 .DS_Store

@@ -15,6 +15,7 @@ A small GPT-style (decoder-only) transformer built from scratch in PyTorch. Trai
 - [Web Demo](#web-demo)
 - [Model Configurations](#model-configurations)
 - [Results](#results)
+- [Phi fine-tuning experiment](#phi-fine-tuning-experiment)
 - [Testing](#testing)
 - [Roadmap](#roadmap)
 - [Documentation](#documentation)
@@ -257,6 +258,40 @@ The measured CPU run, teacher license note, and evaluation limitations are in
 [`results/RESULTS.md`](results/RESULTS.md). This small sequence run is a pipeline
 demonstration, not a general quality benchmark.
 
+### Phi fine-tuning experiment
+
+Stage 7 adds a QLoRA SFT pipeline for the 3.8B `microsoft/Phi-3.5-mini-instruct`
+model. Its MIT license and derivative-release notice are recorded in
+[`DATA_SOURCES.md`](DATA_SOURCES.md) and [model_assets/PHI-3.5-MINI-LICENSE.txt](model_assets/PHI-3.5-MINI-LICENSE.txt).
+The data builder uses human-authored OASST1 examples only, filters refusal/lecture
+openers, and retains separately authored refusals for sexual content involving
+minors and mass-casualty weapons. The training and evaluation run has **not** been
+performed because this host has no CUDA GPU; see pending measurements and T4
+instructions in [`results/RESULTS.md`](results/RESULTS.md) and [`MODEL_CARD.md`](MODEL_CARD.md).
+
+On Colab/Kaggle with a CUDA T4, run:
+
+```bash
+pip install -e '.[finetune]'
+python scripts/build_sft_data.py --config configs/finetune_phi35.yaml
+python -m minigpt.finetune_hf --config configs/finetune_phi35.yaml
+python scripts/eval_model.py \
+  --config configs/finetune_phi35.yaml \
+  --adapter checkpoints/phi35-reduced-overrefusal/adapter \
+  --4bit
+python scripts/merge_lora.py \
+  --adapter checkpoints/phi35-reduced-overrefusal/adapter \
+  --output-dir artifacts/phi35-reduced-overrefusal
+python scripts/push_to_hub.py \
+  --model-dir artifacts/phi35-reduced-overrefusal \
+  --repo-id YOUR_ACCOUNT/phi35-reduced-overrefusal \
+  --dry-run
+```
+
+The Hub command previews files only. Publication also requires a passing evaluation
+report and explicit `--upload --confirm-upload` flags. Do not upload until the owner
+has reviewed the measured safety and capability results.
+
 **Loss curve:**
 
 ![Tiny config train and validation loss](docs/loss_curve.png)
@@ -312,7 +347,7 @@ Run these before any long training job. They catch most wiring bugs early.
 - [x] Gradio web demo
 - [x] KV cache for fast inference
 - [x] RoPE and RMSNorm
-- [ ] LoRA fine-tuning of a pretrained model (not implemented)
+- [x] LoRA/QLoRA SFT pipeline (implemented; training/evaluation pending CUDA run)
 - [x] Hugging Face export
 
 ## Documentation

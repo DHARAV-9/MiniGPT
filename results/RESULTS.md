@@ -1,5 +1,42 @@
 # MiniGPT Stage 4–5 Results
 
+## Stage 7: Phi-3.5 reduced-over-refusal fine-tune
+
+### Model and license review
+
+The selected starting model is `microsoft/Phi-3.5-mini-instruct` (3.8B parameters,
+MIT). The license permits derivative modification, distribution, publication, and
+commercial use provided the copyright and permission notice are retained; Microsoft
+trademark use must not imply sponsorship. The complete upstream license text is in
+[`../model_assets/PHI-3.5-MINI-LICENSE.txt`](../model_assets/PHI-3.5-MINI-LICENSE.txt).
+`Qwen/Qwen2.5-3B` was rejected because its Qwen Research License limits use to
+non-commercial purposes absent a separate license. `Ministral-3-3B-Base-2512` is
+Apache 2.0 but its current card requires Transformers 5 support; it was not chosen
+for this T4-oriented setup. Full terms and links are in [`../DATA_SOURCES.md`](../DATA_SOURCES.md).
+
+### Run status and measurements
+
+No model training or base/fine-tuned evaluation was run on this host. It is an arm64
+Apple M4 Pro with PyTorch 2.15.0, CUDA unavailable, and MPS unavailable; the optional
+PEFT/TRL/bitsandbytes stack is not installed. Accordingly, there are no measured
+refusal rates, MMLU/GSM8K scores, or training metrics for this stage. No model was
+merged or published. `MODEL_CARD.md` marks all these results as pending rather than
+filling them with expected values.
+
+The repository now contains the OASST1 provenance filter, project-authored hard-line
+refusal examples, 4-bit LoRA training config, held-out harmless/red-team prompts,
+refusal and capability evaluation, safetensors merge script, and an upload command
+that defaults to dry-run and requires a passing report plus explicit confirmation.
+The QLoRA config targets a CUDA T4 with 16 GB VRAM using microbatch 1, accumulation
+16, 1,024-token sequences, and gradient checkpointing. T4 fit and quality are not
+verified here; if memory is insufficient, lower `model.max_length` before increasing
+effective batch size.
+
+SFT data sources and their licenses are tracked in [`../DATA_SOURCES.md`](../DATA_SOURCES.md).
+The builder excludes rows marked synthetic or carrying a model name, refusals, and
+generic lecture openers; it keeps the project-authored minor-safety and mass-casualty
+weapon refusal examples in training. The optional DPO stage was not implemented.
+
 ## Stage 6: knowledge distillation
 
 The teacher was `distilbert/distilgpt2`, revision

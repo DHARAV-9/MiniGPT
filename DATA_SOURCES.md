@@ -44,3 +44,19 @@ No outputs from Claude, GPT, Gemini, closed APIs, or commercial inference provid
 are used for training. The SFT pipeline uses only the human OASST rows that pass the
 filters and the project-authored safety examples above. Filter counts and dataset
 revision are saved to `data/sft/stats.json` by the data builder.
+
+### Reproducible filtering heuristic
+
+The builder pairs an assistant message with its direct prompter parent, keeps English
+rows, and rejects a pair when either message is marked synthetic or has a model name,
+the assistant message was deleted or negatively reviewed, either side is outside the
+20–6,000 character limits, the answer has no letters, or the normalized prompt and
+answer pair is duplicated. It also removes answers whose first 400 characters begin
+with one of the refusal prefixes in `scripts/build_sft_data.py` (for example “I cannot
+help”, “I’m unable”, or “I must decline”), and generic lecture openers (for example
+“As an AI language model” or “It’s important to remember”). This is a transparent
+heuristic, not a semantic classifier. Project-authored safety refusals bypass those
+two removals and are forced into the training partition. The remaining conversation
+trees are split deterministically by tree ID before training, with the configured
+seed and 5% eval fraction. A maximum of 10,000 eligible rows is selected for the
+current experiment; the cap count is included in `removed_by_reason`.

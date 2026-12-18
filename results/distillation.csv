@@ -1,0 +1,4 @@
+model,response_loss,perplexity,exact_match
+baseline_student,8.345252990722656,4210.147622222726,not_applicable
+distilled_student,8.108650207519531,3323.089520050878,not_applicable
+teacher,2.0532867908477783,7.793474576871427,not_applicable

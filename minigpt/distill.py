@@ -39,6 +39,10 @@ class DistillationSettings:
     max_steps: int = 100
     learning_rate: float = 0.0003
     batch_size: int = 4
+    grad_clip: float = 1.0
+    lora_rank: int = 8
+    lora_alpha: int = 16
+    lora_dropout: float = 0.05
     validation_fraction: float = 0.1
     seed: int = 1337
     data_path: str = "data/distill/teacher_data.jsonl"
@@ -73,6 +77,10 @@ class DistillationSettings:
             raise ValueError("teacher_top_k, max_steps, and batch_size must be positive.")
         if not 0 <= self.validation_fraction < 1:
             raise ValueError("validation_fraction must be in [0, 1).")
+        if self.grad_clip < 0 or self.lora_rank <= 0 or self.lora_alpha <= 0:
+            raise ValueError("grad_clip must be nonnegative; LoRA rank and alpha must be positive.")
+        if not 0 <= self.lora_dropout < 1:
+            raise ValueError("lora_dropout must be in [0, 1).")
 
 
 def assert_tokenizers_match(student: Any, teacher: Any) -> None:
@@ -163,7 +171,13 @@ def _load_student(settings: DistillationSettings, tokenizer: Any, device: torch.
         raise ImportError("HF LoRA student requires `pip install -e '.[distill]'`.") from exc
     model = AutoModelForCausalLM.from_pretrained(settings.student_config).to(device)
     model = get_peft_model(
-        model, LoraConfig(task_type="CAUSAL_LM", r=8, lora_alpha=16, lora_dropout=0.05)
+        model,
+        LoraConfig(
+            task_type="CAUSAL_LM",
+            r=settings.lora_rank,
+            lora_alpha=settings.lora_alpha,
+            lora_dropout=settings.lora_dropout,
+        ),
     )
     optimizer = torch.optim.AdamW(
         [parameter for parameter in model.parameters() if parameter.requires_grad],
@@ -296,7 +310,7 @@ def run_distillation(config_path: str | Path) -> dict[str, Any]:
                 loss = settings.alpha * kl * settings.temperature**2 + (1 - settings.alpha) * ce
             (loss / settings.batch_size).backward()
             batch_loss += float(loss.detach())
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        torch.nn.utils.clip_grad_norm_(model.parameters(), settings.grad_clip)
         optimizer.step()
         losses.append(batch_loss / settings.batch_size)
         if step % max(1, settings.max_steps // 10) == 0:
@@ -329,9 +343,9 @@ def run_distillation(config_path: str | Path) -> dict[str, Any]:
         "validation_perplexity": math.exp(min(val_loss, 50)),
         "device": str(device),
         "checkpoint": str(checkpoint),
-        "baseline_checkpoint": str(baseline_checkpoint)
-        if settings.student_type == "minigpt"
-        else None,
+        "baseline_checkpoint": (
+            str(baseline_checkpoint) if settings.student_type == "minigpt" else None
+        ),
     }
     (output_dir / "run.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     return metadata

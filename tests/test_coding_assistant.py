@@ -25,7 +25,7 @@ class FakeBackend:
 
 
 def test_stream_chat_includes_system_prompt_and_history() -> None:
-    backend = FakeBackend(["hello", " there"])
+    backend = FakeBackend(["hello there"])
     chunks = list(
         stream_chat(
             backend,
@@ -106,3 +106,11 @@ def test_assistant_config_loads_and_validates(tmp_path) -> None:
     bad.write_text("model: {}\nagent:\n  max_iterations: 0\nsandbox: {}\n")
     with pytest.raises(ValueError, match="at least 1"):
         load_assistant_config(bad)
+
+
+def test_coding_demo_builds_without_loading_weights() -> None:
+    pytest.importorskip("gradio")
+    from coding_app import create_demo
+
+    demo = create_demo()
+    assert demo is not None

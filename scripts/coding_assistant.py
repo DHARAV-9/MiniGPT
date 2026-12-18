@@ -13,9 +13,9 @@ if str(ROOT_DIR) not in sys.path:
 from minigpt.coding_assistant import (  # noqa: E402
     HuggingFaceBackend,
     RunAttempt,
+    load_assistant_config,
     run_and_fix,
     stream_chat,
-    load_assistant_config,
 )
 
 

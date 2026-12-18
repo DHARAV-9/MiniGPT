@@ -14,9 +14,13 @@ ROOT_DIR = Path(__file__).resolve().parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from minigpt.coding_assistant import HuggingFaceBackend, extract_code, run_and_fix  # noqa: E402
 from minigpt.code_sandbox import run_python_source  # noqa: E402
-from minigpt.coding_assistant import load_assistant_config  # noqa: E402
+from minigpt.coding_assistant import (  # noqa: E402
+    HuggingFaceBackend,
+    extract_code,
+    load_assistant_config,  # noqa: E402
+    run_and_fix,
+)
 
 
 def _test_program(name: str, row: dict[str, Any], generated: str) -> tuple[str, str, str]:
@@ -39,9 +43,7 @@ def _test_program(name: str, row: dict[str, Any], generated: str) -> tuple[str, 
         )
         code = generated
         tests = "\n".join(
-            part
-            for part in (str(row.get("test_setup_code", "")), *row["test_list"])
-            if part
+            part for part in (str(row.get("test_setup_code", "")), *row["test_list"]) if part
         )
     return prompt, code, tests
 
@@ -78,7 +80,10 @@ def benchmark(
             baseline_completion = "".join(
                 backend.stream(
                     [
-                        {"role": "system", "content": "You are a coding assistant. Return code only."},
+                        {
+                            "role": "system",
+                            "content": "You are a coding assistant. Return code only.",
+                        },
                         {"role": "user", "content": task_prompt},
                     ],
                     **generation,
@@ -95,9 +100,14 @@ def benchmark(
             base_ok = base_result["status"] == "passed"
             base_passed += int(base_ok)
 
-            def execute(candidate: str) -> dict[str, str]:
-                _, program, _ = _test_program(name, row, candidate)
-                return run_python_source(program + "\n" + tests, **sandbox)
+            def execute(
+                candidate: str,
+                benchmark_name: str = name,
+                task_row: dict[str, Any] = row,
+                task_tests: str = tests,
+            ) -> dict[str, str]:
+                _, program, _ = _test_program(benchmark_name, task_row, candidate)
+                return run_python_source(program + "\n" + task_tests, **sandbox)
 
             fixed = run_and_fix(
                 backend,

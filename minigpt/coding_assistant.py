@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import re
 import threading
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from queue import Empty
-from typing import Any, Callable, Iterator, Protocol
+from typing import Any, Protocol
 
 import yaml
 
@@ -266,7 +267,8 @@ def run_and_fix_events(
                     "content": (
                         "The sandbox run failed. Fix the program and return the complete "
                         "updated program in one Python code fence.\n"
-                        f"status: {attempt.status}\nstdout:\n{attempt.stdout}\nstderr:\n{attempt.stderr}"
+                        f"status: {attempt.status}\nstdout:\n{attempt.stdout}\n"
+                        f"stderr:\n{attempt.stderr}"
                     ),
                 },
             ]

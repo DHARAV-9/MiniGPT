@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 
 from minigpt.coding_assistant import (
     HuggingFaceBackend,
@@ -55,42 +56,48 @@ def create_demo(config_path: str | Path = "configs/coding_assistant.yaml") -> An
         )
         log_lines: list[str] = []
         yield conversation, "Loading model if needed…"
-        backend = backend_for(model_id, adapter, load_4bit)
-        generation = {
-            "max_new_tokens": int(model_cfg["max_new_tokens"]),
-            "temperature": float(model_cfg["temperature"]),
-            "top_p": float(model_cfg["top_p"]),
-        }
-        if mode == "Run and fix":
-            for event, payload in run_and_fix_events(
-                backend,
-                message,
-                max_iterations=int(max_iterations),
-                generation=generation,
-                sandbox_options={key: int(value) for key, value in config["sandbox"].items()},
-            ):
-                if event == "draft":
-                    conversation[-1]["content"] += payload
-                    yield conversation, "\n\n".join(log_lines) or "Generating first attempt…"
-                elif event == "attempt":
-                    attempt: RunAttempt = payload
-                    log_lines.append(
-                        f"### Attempt {attempt.number}: `{attempt.status}`\n"
-                        f"```python\n{attempt.code}\n```\n"
-                        f"**stdout**\n```text\n{attempt.stdout or '(empty)'}\n```\n"
-                        f"**stderr**\n```text\n{attempt.stderr or '(empty)'}\n```"
-                    )
-                    yield conversation, "\n\n".join(log_lines)
-                elif event == "done":
-                    conversation[-1]["content"] = payload.response
-                    yield conversation, "\n\n".join(log_lines)
-        else:
-            prior = history or []
-            response = ""
-            for chunk in stream_chat(backend, prior, message, **generation):
-                response += chunk
-                conversation[-1]["content"] = response
-                yield conversation, ""
+        try:
+            backend = backend_for(model_id, adapter, load_4bit)
+            generation = {
+                "max_new_tokens": int(model_cfg["max_new_tokens"]),
+                "temperature": float(model_cfg["temperature"]),
+                "top_p": float(model_cfg["top_p"]),
+            }
+            if mode == "Run and fix":
+                for event, payload in run_and_fix_events(
+                    backend,
+                    message,
+                    max_iterations=int(max_iterations),
+                    generation=generation,
+                    sandbox_options={key: int(value) for key, value in config["sandbox"].items()},
+                ):
+                    if event == "draft":
+                        conversation[-1]["content"] += payload
+                        yield conversation, "\n\n".join(log_lines) or "Generating first attempt…"
+                    elif event == "attempt":
+                        attempt: RunAttempt = payload
+                        log_lines.append(
+                            f"### Attempt {attempt.number}: `{attempt.status}`\n"
+                            f"```python\n{attempt.code}\n```\n"
+                            f"**stdout**\n```text\n{attempt.stdout or '(empty)'}\n```\n"
+                            f"**stderr**\n```text\n{attempt.stderr or '(empty)'}\n```"
+                        )
+                        yield conversation, "\n\n".join(log_lines)
+                    elif event == "done":
+                        conversation[-1]["content"] = payload.response
+                        yield conversation, "\n\n".join(log_lines)
+            else:
+                prior = history or []
+                response = ""
+                for chunk in stream_chat(backend, prior, message, **generation):
+                    response += chunk
+                    conversation[-1]["content"] = response
+                    yield conversation, ""
+        except Exception as exc:
+            conversation[-1][
+                "content"
+            ] = f"**Could not complete the request** (`{type(exc).__name__}`): {exc}"
+            yield conversation, "\n\n".join(log_lines)
 
     with gr.Blocks(title="MiniGPT Coding Assistant") as demo:
         gr.Markdown(
@@ -98,6 +105,22 @@ def create_demo(config_path: str | Path = "configs/coding_assistant.yaml") -> An
             "Chat with the Stage 7 open-weight model. **Run and fix** executes generated "
             "Python in a restricted, no-network sandbox; inspect every attempt."
         )
+        import torch
+
+        runtime_notices = []
+        if model_cfg.get("load_in_4bit", True) and not torch.cuda.is_available():
+            runtime_notices.append(
+                "This host has no CUDA GPU. Turn off **4-bit CUDA** to try CPU loading; "
+                "the 7B model is not cached here and full precision can require about 30 GB RAM. "
+                "A CUDA Linux host is recommended."
+            )
+        configured_adapter = model_cfg.get("adapter_path")
+        if configured_adapter and not Path(configured_adapter).exists():
+            runtime_notices.append(
+                "The configured LoRA adapter is missing; the app will fall back to the base model."
+            )
+        if runtime_notices:
+            gr.Markdown("\n\n".join(f"**Runtime note:** {notice}" for notice in runtime_notices))
         with gr.Row():
             model_id = gr.Textbox(
                 label="Base model",
@@ -112,8 +135,10 @@ def create_demo(config_path: str | Path = "configs/coding_assistant.yaml") -> An
             load_4bit = gr.Checkbox(
                 label="4-bit CUDA", value=bool(model_cfg.get("load_in_4bit", True))
             )
-        chat = gr.Chatbot(label="Conversation", type="messages", height=480)
-        message = gr.Textbox(label="Message", lines=3, placeholder="Ask for code or an explanation…")
+        chat = gr.Chatbot(label="Conversation", height=480)
+        message = gr.Textbox(
+            label="Message", lines=3, placeholder="Ask for code or an explanation…"
+        )
         with gr.Row():
             mode = gr.Radio(["Chat", "Run and fix"], value="Chat", label="Mode")
             max_iterations = gr.Slider(

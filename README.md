@@ -13,6 +13,7 @@ A small GPT-style (decoder-only) transformer built from scratch in PyTorch. Trai
 - [Training](#training)
 - [Generating Text](#generating-text)
 - [Web Demo](#web-demo)
+- [Coding Assistant](#coding-assistant)
 - [Model Configurations](#model-configurations)
 - [Results](#results)
 - [Qwen Coder fine-tuning experiment](#qwen-coder-fine-tuning-experiment)
@@ -392,6 +393,45 @@ Run these before any long training job. They catch most wiring bugs early.
 ## License
 
 MIT License. See [LICENSE](LICENSE) for details.
+
+## Coding Assistant
+
+Stage 8 adds streaming chat and a bounded run-and-fix agent around the Stage 7 Hugging
+Face model. Install the model-serving and UI dependencies, then launch Gradio:
+
+```bash
+pip install -e '.[finetune,demo]'
+python coding_app.py
+```
+
+The app loads the configured Qwen base model on first use and attaches the configured
+LoRA adapter if its path exists. Run it with a CUDA GPU for 4-bit inference; model
+weights must be available locally or downloadable from Hugging Face. Chat renders
+fenced code as Markdown. In **Run and fix** mode, generated Python executes only
+inside `minigpt.code_sandbox`; that runner requires Linux `bubblewrap` (recommended)
+or a permitted macOS `sandbox-exec` profile and fails closed if neither works. Each
+attempt, stdout, and stderr is shown in the run log. The sandbox limits CPU time,
+memory, wall time, output file size, and file descriptors, and disables networking.
+
+The terminal interface supports interactive chat, `/run <task>`, and one-shot prompts:
+
+```bash
+python scripts/coding_assistant.py
+python scripts/coding_assistant.py --prompt "Write a Python CSV summary" --agent
+```
+
+The paired HumanEval/MBPP benchmark compares one greedy candidate against the
+run-and-fix loop on a reproducible sample and writes measured counts and gains:
+
+```bash
+python scripts/benchmark_run_fix.py --limit 10 --iterations 3 \
+  --output results/run_fix_benchmark.json
+```
+
+The benchmark requires CUDA 4-bit inference and a working no-network sandbox. Stage 7
+has not yet produced a fine-tuned adapter on this project host, so it uses the
+configured base model unless an adapter is available. Results are recorded in
+[`results/RESULTS.md`](results/RESULTS.md) only after an actual benchmark run.
 
 ## Acknowledgments
 

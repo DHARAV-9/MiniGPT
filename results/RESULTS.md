@@ -1,5 +1,20 @@
 # MiniGPT Stage 4–5 Results
 
+## Stage 8: coding assistant run-and-fix
+
+The Stage 8 CLI and Gradio app are implemented in `scripts/coding_assistant.py` and
+`coding_app.py`. They stream chat responses, show fenced code as Markdown, and expose
+a bounded Python run-and-fix loop with per-attempt output. The runner fails closed
+without a working no-network OS sandbox.
+
+**HumanEval/MBPP comparison: not measured.** This host has no CUDA backend for 4-bit
+inference of the 7B Stage 7 base, and Stage 7 has no trained adapter or cached base
+weights. The local macOS sandbox is also blocked by the outer environment's sandbox
+permission boundary. No pass@1 values or gains are reported. Run
+`scripts/benchmark_run_fix.py` on a CUDA Linux host with bubblewrap and model weights;
+the script writes paired baseline/run-and-fix counts to
+`results/run_fix_benchmark.json`.
+
 ## Stage 7: Qwen Coder reduced-over-refusal fine-tune
 
 ### Candidate and license review

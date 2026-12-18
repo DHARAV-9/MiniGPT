@@ -25,6 +25,7 @@ def test_default_config_is_valid() -> None:
     assert cfg.train.batch_size == 64
     assert cfg.data.tokenizer == "char"
     assert cfg.sample.temperature == 0.8
+    assert cfg.model.use_sdpa is True
 
 
 @pytest.mark.parametrize(
@@ -84,6 +85,8 @@ def test_train_data_sample_validation() -> None:
         SampleConfig(top_p=1.5)
     with pytest.raises(ValueError, match="temperature"):
         SampleConfig(temperature=-0.2)
+    with pytest.raises(ValueError, match="bpe_vocab_size"):
+        DataConfig(bpe_vocab_size=2048)
 
 
 def test_yaml_unknown_key_rejected(tmp_path: Path) -> None:

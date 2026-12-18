@@ -10,6 +10,7 @@ from torch.nn import functional as F
 
 from minigpt.config import GPTConfig, TrainConfig
 from minigpt.model.block import TransformerBlock
+from minigpt.model.norm import RMSNorm
 
 
 class GPT(nn.Module):
@@ -20,12 +21,18 @@ class GPT(nn.Module):
         self.config = config
         use_sdpa = config.use_sdpa if use_sdpa is None else use_sdpa
         self.token_embedding = nn.Embedding(config.vocab_size, config.n_embd)
-        self.position_embedding = nn.Embedding(config.block_size, config.n_embd)
+        self.position_embedding = (
+            None if config.use_rope else nn.Embedding(config.block_size, config.n_embd)
+        )
         self.embedding_dropout = nn.Dropout(config.dropout)
         self.blocks = nn.ModuleList(
             [TransformerBlock(config, use_sdpa=use_sdpa) for _ in range(config.n_layer)]
         )
-        self.final_norm = nn.LayerNorm(config.n_embd, bias=config.bias)
+        self.final_norm = (
+            RMSNorm(config.n_embd, config.norm_eps)
+            if config.use_rmsnorm
+            else nn.LayerNorm(config.n_embd, eps=config.norm_eps, bias=config.bias)
+        )
         self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias=False)
         if config.tie_weights:
             self.lm_head.weight = self.token_embedding.weight
@@ -57,8 +64,11 @@ class GPT(nn.Module):
             raise ValueError(
                 f"Sequence length {seq_len} exceeds block_size {self.config.block_size}."
             )
-        positions = torch.arange(seq_len, device=idx.device)
-        x = self.embedding_dropout(self.token_embedding(idx) + self.position_embedding(positions))
+        x = self.token_embedding(idx)
+        if self.position_embedding is not None:
+            positions = torch.arange(seq_len, device=idx.device)
+            x = x + self.position_embedding(positions)
+        x = self.embedding_dropout(x)
         for block in self.blocks:
             x = block(x)
         logits = self.lm_head(self.final_norm(x))  # [B, T, V]
@@ -67,10 +77,40 @@ class GPT(nn.Module):
             loss = F.cross_entropy(logits.reshape(-1, logits.size(-1)), targets.reshape(-1))
         return logits, loss
 
+    def forward_with_cache(
+        self,
+        idx: torch.Tensor,
+        past_key_values: list[tuple[torch.Tensor, torch.Tensor]] | None = None,
+    ) -> tuple[torch.Tensor, list[tuple[torch.Tensor, torch.Tensor]]]:
+        """Run tokens incrementally and return logits plus per-layer KV cache."""
+        if idx.ndim != 2:
+            raise ValueError(f"idx must have shape [B, T], got {tuple(idx.shape)}")
+        batch_size, seq_len = idx.shape
+        past_len = 0 if not past_key_values else past_key_values[0][0].size(-2)
+        if past_len + seq_len > self.config.block_size:
+            raise ValueError(
+                f"Cached sequence length {past_len + seq_len} exceeds block_size "
+                f"{self.config.block_size}."
+            )
+        x = self.token_embedding(idx)
+        if self.position_embedding is not None:
+            positions = torch.arange(past_len, past_len + seq_len, device=idx.device)
+            x = x + self.position_embedding(positions)
+        x = self.embedding_dropout(x)
+        presents = []
+        for index, block in enumerate(self.blocks):
+            past = None if past_key_values is None else past_key_values[index]
+            x, present = block.forward_with_cache(x, past)
+            presents.append(present)
+        logits = self.lm_head(self.final_norm(x))
+        return logits, presents
+
     def count_parameters(self) -> tuple[int, int]:
         """Return total and non-embedding parameter counts."""
         total = sum(parameter.numel() for parameter in self.parameters())
-        embedding = self.token_embedding.weight.numel() + self.position_embedding.weight.numel()
+        embedding = self.token_embedding.weight.numel()
+        if self.position_embedding is not None:
+            embedding += self.position_embedding.weight.numel()
         return total, total - embedding
 
     def configure_optimizer(self, train_config: TrainConfig | None = None) -> torch.optim.Optimizer:
@@ -100,6 +140,7 @@ class GPT(nn.Module):
         temperature: float = 1.0,
         top_k: int = 0,
         top_p: float = 1.0,
+        use_cache: bool = True,
     ) -> torch.Tensor:
         """Autoregressively sample tokens; input/output IDs have shape [B, T]."""
         if max_new_tokens < 0:
@@ -113,9 +154,19 @@ class GPT(nn.Module):
         was_training = self.training
         self.eval()
         try:
+            past_key_values: list[tuple[torch.Tensor, torch.Tensor]] | None = None
             for _ in range(max_new_tokens):
                 context = idx[:, -self.config.block_size :]
-                logits, _ = self(context)
+                if use_cache:
+                    cached_len = 0 if past_key_values is None else past_key_values[0][0].size(-2)
+                    if past_key_values is None or cached_len >= self.config.block_size:
+                        logits, past_key_values = self.forward_with_cache(context)
+                    else:
+                        logits, past_key_values = self.forward_with_cache(
+                            idx[:, -1:], past_key_values
+                        )
+                else:
+                    logits, _ = self(context)
                 next_logits = logits[:, -1, :]
                 if temperature == 0:
                     next_token = torch.argmax(next_logits, dim=-1, keepdim=True)

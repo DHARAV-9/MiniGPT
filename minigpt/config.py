@@ -29,6 +29,8 @@ class GPTConfig:
     use_sdpa: bool = True
     use_rope: bool = False
     use_rmsnorm: bool = False
+    rope_base: float = 10000.0
+    norm_eps: float = 1e-5
 
     def __post_init__(self) -> None:
         if self.vocab_size <= 0:
@@ -43,6 +45,12 @@ class GPTConfig:
             raise ValueError(f"n_embd must be > 0, got {self.n_embd}")
         if self.n_embd % self.n_head != 0:
             raise ValueError(f"n_embd ({self.n_embd}) must be divisible by n_head ({self.n_head})")
+        if self.use_rope and (self.n_embd // self.n_head) % 2 != 0:
+            raise ValueError("RoPE requires an even head dimension (n_embd / n_head).")
+        if self.rope_base <= 0:
+            raise ValueError(f"rope_base must be > 0, got {self.rope_base}")
+        if self.norm_eps <= 0:
+            raise ValueError(f"norm_eps must be > 0, got {self.norm_eps}")
         if not (0.0 <= self.dropout < 1.0):
             raise ValueError(f"dropout must be in [0.0, 1.0), got {self.dropout}")
 

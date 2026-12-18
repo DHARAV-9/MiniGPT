@@ -62,7 +62,10 @@ def _evaluate(
         for split in losses:
             for _ in range(config.train.eval_iters):
                 x, y = sampler.get_batch(
-                    split, config.train.batch_size, device=device, block_size=config.model.block_size
+                    split,
+                    config.train.batch_size,
+                    device=device,
+                    block_size=config.model.block_size,
                 )
                 with torch.autocast(
                     device_type=device.type,
@@ -166,7 +169,10 @@ def train(config: Config, resume: str | Path | None = None, device: str | None =
             optimizer.zero_grad(set_to_none=True)
             for _ in range(config.train.grad_accum_steps):
                 x, y = sampler.get_batch(
-                    "train", config.train.batch_size, device=compute, block_size=config.model.block_size
+                    "train",
+                    config.train.batch_size,
+                    device=compute,
+                    block_size=config.model.block_size,
                 )
                 with torch.autocast(
                     device_type=compute.type,
@@ -183,12 +189,8 @@ def train(config: Config, resume: str | Path | None = None, device: str | None =
             scaler.update()
 
             if step % config.train.eval_interval == 0 or step == config.train.max_steps:
-                train_loss, val_loss = _evaluate(
-                    model, sampler, config, compute, autocast_dtype
-                )
-                writer.writerow(
-                    {"step": step, "train_loss": train_loss, "val_loss": val_loss}
-                )
+                train_loss, val_loss = _evaluate(model, sampler, config, compute, autocast_dtype)
+                writer.writerow({"step": step, "train_loss": train_loss, "val_loss": val_loss})
                 metrics_file.flush()
                 logger.info(
                     "step %d/%d | lr %.6g | train %.4f | val %.4f | device %s",

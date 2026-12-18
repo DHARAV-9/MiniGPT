@@ -9,6 +9,11 @@ description = "A GPT-style decoder-only transformer implemented from scratch in 
 readme = "README.md"
 requires-python = ">=3.10"
 
+[project.optional-dependencies]
+bpe = ["tokenizers==0.23.3"]
+demo = ["gradio==6.33.1"]
+export = ["transformers==5.27.1"]
+
 [tool.black]
 line-length = 100
 target-version = ["py310"]

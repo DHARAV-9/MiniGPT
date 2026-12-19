@@ -1,9 +1,11 @@
 model:
   base_model: Qwen/Qwen2.5-Coder-7B-Instruct
+  mlx_model: mlx-community/Qwen2.5-Coder-7B-Instruct-4bit
   adapter_path: checkpoints/qwen25-coder-reduced-overrefusal/adapter
   load_in_4bit: true
   trust_remote_code: false
   max_new_tokens: 512
+  max_input_tokens: 32768
   temperature: 0.2
   top_p: 0.95
 

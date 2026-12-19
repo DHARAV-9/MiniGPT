@@ -10,17 +10,29 @@ from typing import Any
 
 import yaml
 
+from minigpt.system_prompt import load_system_prompt
 
-def load_training_data(path: str | Path) -> list[dict[str, Any]]:
+
+def load_training_data(
+    path: str | Path,
+    system_prompt_path: str | Path | None = None,
+) -> list[dict[str, Any]]:
     """Read JSONL prompt/response rows and convert them to TRL chat pairs."""
     rows = []
+    default_system = (
+        load_system_prompt(system_prompt_path) if system_prompt_path else load_system_prompt()
+    )
     for line in Path(path).read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         row = json.loads(line)
+        system = str(row.get("system", default_system))
+        messages = [{"role": "system", "content": system}]
+        messages.extend(row.get("history", []))
+        messages.append({"role": "user", "content": row["prompt"]})
         rows.append(
             {
-                "prompt": [{"role": "user", "content": row["prompt"]}],
+                "prompt": messages,
                 "completion": [{"role": "assistant", "content": row["response"]}],
             }
         )
@@ -92,8 +104,8 @@ def train(config_path: str | Path, resume_from_checkpoint: str | None = None) ->
         bias="none",
         task_type="CAUSAL_LM",
     )
-    train_rows = load_training_data(data_cfg["train_path"])
-    eval_rows = load_training_data(data_cfg["eval_path"])
+    train_rows = load_training_data(data_cfg["train_path"], data_cfg.get("system_prompt_path"))
+    eval_rows = load_training_data(data_cfg["eval_path"], data_cfg.get("system_prompt_path"))
     args = SFTConfig(
         output_dir=train_cfg["output_dir"],
         num_train_epochs=float(train_cfg["num_train_epochs"]),

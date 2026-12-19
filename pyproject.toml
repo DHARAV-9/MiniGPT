@@ -12,6 +12,7 @@ requires-python = ">=3.10"
 [project.optional-dependencies]
 bpe = ["tokenizers==0.23.3"]
 demo = ["gradio==6.33.1"]
+mlx = ["mlx-lm==0.32.2; sys_platform == 'darwin' and python_version >= '3.11'"]
 export = ["transformers==5.27.1"]
 distill = ["transformers==5.27.1", "peft==0.22.0"]
 finetune = [

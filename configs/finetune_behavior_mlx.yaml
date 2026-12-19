@@ -1,0 +1,23 @@
+model: mlx-community/Qwen2.5-Coder-7B-Instruct-4bit
+train: true
+fine_tune_type: lora
+optimizer: adam
+data: data/behavior/mlx
+seed: 1337
+num_layers: 16
+batch_size: 1
+iters: 400
+val_batches: -1
+learning_rate: 0.00001
+steps_per_report: 10
+steps_per_eval: 200
+grad_accumulation_steps: 4
+adapter_path: checkpoints/qwen25-coder-stage75-behavior/adapter
+save_every: 200
+max_seq_length: 2048
+grad_checkpoint: true
+lora_parameters:
+  rank: 8
+  dropout: 0.05
+  scale: 16
+mask_prompt: true

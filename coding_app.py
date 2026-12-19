@@ -7,12 +7,33 @@ from pathlib import Path
 from typing import Any
 
 from minigpt.coding_assistant import (
-    HuggingFaceBackend,
     RunAttempt,
+    StreamingBackend,
     load_assistant_config,
+    load_backend,
     run_and_fix_events,
     stream_chat,
 )
+
+
+def _normalize_history(history: list[dict[str, Any]] | None) -> list[dict[str, str]]:
+    """Convert Gradio message blocks into plain role/content strings for tokenizers."""
+    normalized: list[dict[str, str]] = []
+    for item in history or []:
+        role = item.get("role")
+        if role not in {"system", "user", "assistant"}:
+            continue
+        content = item.get("content", "")
+        if isinstance(content, list):
+            content = "\n".join(
+                block.get("text", "")
+                for block in content
+                if isinstance(block, dict) and block.get("type") == "text"
+            )
+        elif not isinstance(content, str):
+            content = str(content)
+        normalized.append({"role": role, "content": content})
+    return normalized
 
 
 def create_demo(config_path: str | Path = "configs/coding_assistant.yaml") -> Any:
@@ -24,18 +45,22 @@ def create_demo(config_path: str | Path = "configs/coding_assistant.yaml") -> An
 
     config = load_assistant_config(config_path)
     model_cfg = config["model"]
-    backend_cache: dict[tuple[str, str | None, bool], HuggingFaceBackend] = {}
+    backend_cache: dict[tuple[str, str | None, bool], StreamingBackend] = {}
 
-    def backend_for(model_id: str, adapter: str, load_4bit: bool) -> HuggingFaceBackend:
+    def backend_for(model_id: str, adapter: str, load_4bit: bool) -> StreamingBackend:
         adapter_path = adapter.strip() or None
         if adapter_path and not Path(adapter_path).exists():
             adapter_path = None
         key = (model_id.strip(), adapter_path, load_4bit)
         if key not in backend_cache:
-            backend_cache[key] = HuggingFaceBackend(
+            mlx_model_id = (
+                model_cfg.get("mlx_model") if key[0] == model_cfg["base_model"] else key[0]
+            )
+            backend_cache[key] = load_backend(
                 key[0],
                 adapter_path=key[1],
                 load_in_4bit=key[2],
+                mlx_model_id=mlx_model_id,
                 trust_remote_code=bool(model_cfg.get("trust_remote_code", False)),
             )
         return backend_cache[key]
@@ -50,7 +75,8 @@ def create_demo(config_path: str | Path = "configs/coding_assistant.yaml") -> An
         max_iterations: int,
     ) -> Iterator[tuple[list[dict[str, str]], str]]:
         """Stream the response and reveal each sandbox attempt in the event log."""
-        conversation = list(history or [])
+        chat_history = _normalize_history(history)
+        conversation = list(chat_history)
         conversation.extend(
             [{"role": "user", "content": message}, {"role": "assistant", "content": ""}]
         )
@@ -60,6 +86,7 @@ def create_demo(config_path: str | Path = "configs/coding_assistant.yaml") -> An
             backend = backend_for(model_id, adapter, load_4bit)
             generation = {
                 "max_new_tokens": int(model_cfg["max_new_tokens"]),
+                "max_input_tokens": int(model_cfg["max_input_tokens"]),
                 "temperature": float(model_cfg["temperature"]),
                 "top_p": float(model_cfg["top_p"]),
             }
@@ -87,9 +114,8 @@ def create_demo(config_path: str | Path = "configs/coding_assistant.yaml") -> An
                         conversation[-1]["content"] = payload.response
                         yield conversation, "\n\n".join(log_lines)
             else:
-                prior = history or []
                 response = ""
-                for chunk in stream_chat(backend, prior, message, **generation):
+                for chunk in stream_chat(backend, chat_history, message, **generation):
                     response += chunk
                     conversation[-1]["content"] = response
                     yield conversation, ""
@@ -110,9 +136,9 @@ def create_demo(config_path: str | Path = "configs/coding_assistant.yaml") -> An
         runtime_notices = []
         if model_cfg.get("load_in_4bit", True) and not torch.cuda.is_available():
             runtime_notices.append(
-                "This host has no CUDA GPU. Turn off **4-bit CUDA** to try CPU loading; "
-                "the 7B model is not cached here and full precision can require about 30 GB RAM. "
-                "A CUDA Linux host is recommended."
+                "No CUDA GPU detected. On Apple Silicon, the app uses MLX 4-bit weights "
+                "(install `pip install -e '.[mlx]'`); first run downloads about 4.3 GB. "
+                "Other hosts need a CUDA Linux GPU."
             )
         configured_adapter = model_cfg.get("adapter_path")
         if configured_adapter and not Path(configured_adapter).exists():
@@ -133,11 +159,16 @@ def create_demo(config_path: str | Path = "configs/coding_assistant.yaml") -> An
                 scale=3,
             )
             load_4bit = gr.Checkbox(
-                label="4-bit CUDA", value=bool(model_cfg.get("load_in_4bit", True))
+                label="4-bit quantized (CUDA or Apple MLX)",
+                value=bool(model_cfg.get("load_in_4bit", True)),
             )
         chat = gr.Chatbot(label="Conversation", height=480)
         message = gr.Textbox(
-            label="Message", lines=3, placeholder="Ask for code or an explanation…"
+            label="Message",
+            lines=8,
+            max_lines=20,
+            max_length=250_000,
+            placeholder="Ask for code or paste a longer prompt…",
         )
         with gr.Row():
             mode = gr.Radio(["Chat", "Run and fix"], value="Chat", label="Mode")

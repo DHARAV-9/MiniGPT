@@ -300,6 +300,29 @@ MMLU/GSM8K regress beyond the configured margin. Review those measured results b
 considering release. The Hub command previews files by default; publication requires
 explicit `--upload --confirm-upload` flags and is not authorized by this README.
 
+### Stage 7.5 behavior specification
+
+The shared prompt is in `configs/system_prompt.txt` and is used by chat and SFT.
+Programmatic rule examples and held-out verifier cases are built with:
+
+```bash
+python scripts/build_behavior_data.py
+```
+
+On Apple Silicon with Metal available, train and evaluate the behavior adapter with:
+
+```bash
+python -m mlx_lm lora -c configs/finetune_behavior_mlx.yaml --train
+python scripts/eval_behavior.py
+```
+
+The MLX config uses 4-bit Qwen weights, LoRA rank 8, gradient checkpointing, and
+assistant-only loss masking. Evaluation reports each behavior rule with and without
+the system prompt, plus a heuristic refusal rate on the small Stage 7 safety set.
+HumanEval/MBPP regression still requires a functioning no-network code sandbox.
+See [`DATA_SOURCES.md`](DATA_SOURCES.md), [`MODEL_CARD.md`](MODEL_CARD.md), and
+[`results/RESULTS.md`](results/RESULTS.md) for provenance and measured status.
+
 **Loss curve:**
 
 ![Tiny config train and validation loss](docs/loss_curve.png)
@@ -400,18 +423,23 @@ Stage 8 adds streaming chat and a bounded run-and-fix agent around the Stage 7 H
 Face model. Install the model-serving and UI dependencies, then launch Gradio:
 
 ```bash
-pip install -e '.[finetune,demo]'
+pip install -e '.[finetune,demo,mlx]'
 python coding_app.py
 ```
 
 The app loads the configured Qwen base model on first use and attaches the configured
-LoRA adapter if its path exists. Run it with a CUDA GPU for 4-bit inference; model
-weights must be available locally or downloadable from Hugging Face. Chat renders
+LoRA adapter if its path exists. It uses CUDA 4-bit inference on NVIDIA hosts and
+`mlx-lm` with the Apache-2.0 4-bit Apple Silicon conversion on Macs. The MLX weights
+download on first use if they are not cached. Chat renders
 fenced code as Markdown. In **Run and fix** mode, generated Python executes only
 inside `minigpt.code_sandbox`; that runner requires Linux `bubblewrap` (recommended)
 or a permitted macOS `sandbox-exec` profile and fails closed if neither works. Each
 attempt, stdout, and stderr is shown in the run log. The sandbox limits CPU time,
 memory, wall time, output file size, and file descriptors, and disables networking.
+The chat input accepts up to 250,000 characters and preserves multi-turn Gradio
+history. The default prompt budget is 32,768 tokens; it rejects larger prompts with
+a clear message instead of silently truncating them. Adjust `model.max_input_tokens`
+in `configs/coding_assistant.yaml` for a different memory/context tradeoff.
 
 The terminal interface supports interactive chat, `/run <task>`, and one-shot prompts:
 

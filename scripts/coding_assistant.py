@@ -11,9 +11,9 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from minigpt.coding_assistant import (  # noqa: E402
-    HuggingFaceBackend,
     RunAttempt,
     load_assistant_config,
+    load_backend,
     run_and_fix,
     stream_chat,
 )
@@ -37,14 +37,17 @@ def main() -> None:
     if adapter_path and not adapter_path.exists():
         print(f"Adapter not found at {adapter_path}; loading the open-weight base model.")
         adapter_path = None
-    backend = HuggingFaceBackend(
-        args.model or model["base_model"],
+    model_id = args.model or model["base_model"]
+    backend = load_backend(
+        model_id,
         adapter_path=adapter_path,
         load_in_4bit=bool(model.get("load_in_4bit", True)),
+        mlx_model_id=(model.get("mlx_model") if model_id == model["base_model"] else model_id),
         trust_remote_code=bool(model.get("trust_remote_code", False)),
     )
     generation = {
         "max_new_tokens": int(model["max_new_tokens"]),
+        "max_input_tokens": int(model["max_input_tokens"]),
         "temperature": float(model["temperature"]),
         "top_p": float(model["top_p"]),
     }

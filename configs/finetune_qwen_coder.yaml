@@ -13,6 +13,7 @@ model:
 data:
   dataset_id: BAAI/TACO
   dataset_revision: main
+  system_prompt_path: configs/system_prompt.txt
   split: train
   source_license: CC-BY-4.0 / MIT / Apache-2.0 (source-specific attribution in metadata)
   excluded_sources:

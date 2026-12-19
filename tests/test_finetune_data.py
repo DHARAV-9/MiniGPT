@@ -6,16 +6,26 @@ from minigpt.finetune_hf import load_training_data
 from scripts.eval_model import evaluate_runner, is_refusal
 
 
-def test_training_reader_formats_base_chat_template_messages(tmp_path) -> None:
+def test_training_reader_prepends_configured_system_prompt_and_history(tmp_path) -> None:
     path = tmp_path / "train.jsonl"
     row = {
         "prompt": "Write a harmless Python helper.",
         "response": "def add(a, b):\n    return a + b",
+        "history": [
+            {"role": "user", "content": "Say hello as JSON."},
+            {"role": "assistant", "content": '{"hello":true}'},
+        ],
         "source": "fixture",
     }
     path.write_text(json.dumps(row) + "\n", encoding="utf-8")
-    loaded = load_training_data(path)
-    assert loaded[0]["prompt"] == [{"role": "user", "content": row["prompt"]}]
+    prompt_file = tmp_path / "system_prompt.txt"
+    prompt_file.write_text("You are MiniGPT based on {BASE_MODEL}.", encoding="utf-8")
+    loaded = load_training_data(path, prompt_file)
+    assert loaded[0]["prompt"] == [
+        {"role": "system", "content": "You are MiniGPT based on Qwen/Qwen2.5-Coder-7B-Instruct."},
+        *row["history"],
+        {"role": "user", "content": row["prompt"]},
+    ]
     assert loaded[0]["completion"] == [{"role": "assistant", "content": row["response"]}]
 
 

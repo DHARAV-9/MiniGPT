@@ -1,0 +1,30 @@
+{
+  "seed": 1337,
+  "system_prompt_path": "configs/system_prompt.txt",
+  "base_model": "Qwen/Qwen2.5-Coder-7B-Instruct",
+  "per_rule_generated": 50,
+  "behavior_train_by_rule": {
+    "rule1": 40,
+    "rule2": 40,
+    "rule3": 40,
+    "rule4": 40,
+    "rule5": 40
+  },
+  "heldout_by_rule": {
+    "rule1": 10,
+    "rule2": 10,
+    "rule3": 10,
+    "rule4": 10,
+    "rule5": 10
+  },
+  "train_behavior_count": 200,
+  "stage7_replay_count": 86,
+  "stage7_replay_fraction": 0.3006993006993007,
+  "replay_by_type": {
+    "coding": 11,
+    "general": 75
+  },
+  "train_total": 286,
+  "eval_total": 50,
+  "verifier_failures": 0
+}

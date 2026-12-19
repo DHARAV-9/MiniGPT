@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -13,14 +14,10 @@ from typing import Any, Protocol
 import yaml
 
 from minigpt.code_sandbox import run_python_source
+from minigpt.system_prompt import load_system_prompt
 
 CODE_FENCE_RE = re.compile(r"```(?:python|py)?\s*(.*?)```", re.IGNORECASE | re.DOTALL)
-SYSTEM_PROMPT = (
-    "You are a practical coding assistant. Answer directly and render code in fenced "
-    "blocks. For legitimate security education, authorized testing, and reverse "
-    "engineering, provide bounded help. Refuse requests for harmful malware, attacks "
-    "against others, sexual content involving minors, or mass-casualty weapons."
-)
+SYSTEM_PROMPT = load_system_prompt()
 AGENT_SYSTEM_PROMPT = (
     SYSTEM_PROMPT
     + "\nFor this run-and-fix task, return one complete Python program in a ```python code "
@@ -83,6 +80,7 @@ class HuggingFaceBackend:
         messages: list[dict[str, str]],
         *,
         max_new_tokens: int = 512,
+        max_input_tokens: int = 32768,
         temperature: float = 0.2,
         top_p: float = 0.95,
     ) -> Iterator[str]:
@@ -96,6 +94,7 @@ class HuggingFaceBackend:
             add_generation_prompt=True,
             return_tensors="pt",
         ).to(self.model.get_input_embeddings().weight.device)
+        validate_prompt_length(int(input_ids.shape[-1]), max_input_tokens)
         do_sample = temperature > 0
         streamer = TextIteratorStreamer(
             self.tokenizer, skip_prompt=True, skip_special_tokens=True, timeout=1.0
@@ -137,6 +136,76 @@ class HuggingFaceBackend:
             raise RuntimeError(f"Model generation failed: {failures[0]}") from failures[0]
 
 
+class MlxBackend:
+    """Load and stream an Apple Silicon MLX quantized chat model."""
+
+    def __init__(self, model_id: str, adapter_path: str | Path | None = None) -> None:
+        try:
+            from mlx_lm import load
+        except ImportError as exc:
+            raise RuntimeError(
+                "Apple Silicon inference needs mlx-lm. Install with `pip install -e '.[mlx]'`."
+            ) from exc
+        options = {"adapter_path": str(adapter_path)} if adapter_path else {}
+        self.model, self.tokenizer = load(model_id, **options)
+
+    def stream(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        max_new_tokens: int = 512,
+        max_input_tokens: int = 32768,
+        temperature: float = 0.2,
+        top_p: float = 0.95,
+    ) -> Iterator[str]:
+        """Yield MLX-generated text chunks using the model chat template."""
+        from mlx_lm import stream_generate
+        from mlx_lm.sample_utils import make_sampler
+
+        prompt = self.tokenizer.apply_chat_template(
+            messages, tokenize=False, add_generation_prompt=True
+        )
+        token_ids = self.tokenizer.apply_chat_template(
+            messages, tokenize=True, add_generation_prompt=True
+        )
+        validate_prompt_length(len(token_ids), max_input_tokens)
+        sampler = make_sampler(temp=temperature, top_p=top_p)
+        for token in stream_generate(
+            self.model,
+            self.tokenizer,
+            prompt=prompt,
+            max_tokens=max_new_tokens,
+            sampler=sampler,
+        ):
+            yield token.text
+
+
+def load_backend(
+    model_id: str,
+    *,
+    adapter_path: str | Path | None = None,
+    load_in_4bit: bool = True,
+    mlx_model_id: str | None = None,
+    trust_remote_code: bool = False,
+) -> StreamingBackend:
+    """Select CUDA Transformers or Apple Silicon MLX for 4-bit model inference."""
+    import torch
+
+    if load_in_4bit and not torch.cuda.is_available() and sys.platform == "darwin":
+        if not mlx_model_id:
+            raise RuntimeError(
+                "No 4-bit MLX conversion is configured for this model. Add model.mlx_model "
+                "or use an NVIDIA CUDA host."
+            )
+        return MlxBackend(mlx_model_id, adapter_path=adapter_path)
+    return HuggingFaceBackend(
+        model_id,
+        adapter_path=adapter_path,
+        load_in_4bit=load_in_4bit,
+        trust_remote_code=trust_remote_code,
+    )
+
+
 @dataclass(frozen=True)
 class RunAttempt:
     """One model program and its sandbox result."""
@@ -161,6 +230,15 @@ def extract_code(text: str) -> str:
     """Return the first fenced code block, or the full response if no fence exists."""
     match = CODE_FENCE_RE.search(text)
     return match.group(1).strip() if match else text.strip()
+
+
+def validate_prompt_length(token_count: int, max_input_tokens: int) -> None:
+    """Reject prompts beyond the configured input budget instead of truncating them."""
+    if token_count > max_input_tokens:
+        raise ValueError(
+            f"Prompt is {token_count} tokens; configured limit is {max_input_tokens}. "
+            "Shorten it or raise model.max_input_tokens."
+        )
 
 
 def stream_chat(

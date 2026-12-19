@@ -7,12 +7,22 @@ The Stage 8 CLI and Gradio app are implemented in `scripts/coding_assistant.py` 
 a bounded Python run-and-fix loop with per-attempt output. The runner fails closed
 without a working no-network OS sandbox.
 
-**HumanEval/MBPP comparison: not measured.** This host has no CUDA backend for 4-bit
-inference of the 7B Stage 7 base, and Stage 7 has no trained adapter or cached base
-weights. The local macOS sandbox is also blocked by the outer environment's sandbox
-permission boundary. No pass@1 values or gains are reported. Run
-`scripts/benchmark_run_fix.py` on a CUDA Linux host with bubblewrap and model weights;
-the script writes paired baseline/run-and-fix counts to
+The interactive chat path was verified end-to-end through the local Gradio API on an
+Apple Silicon Mac using `mlx-lm` 0.32.2 and the 4-bit MLX conversion of the Qwen coder
+base. A prompt asking the model's name returned: “I am Qwen, a large language model
+created by Alibaba Cloud.” The 4.28 GB quantized model is cached locally. The Stage 7
+fine-tuned adapter is still absent, so this response came from the base model.
+The UI's Gradio list-of-text-block history format was normalized after a follow-up
+turn exposed a string/list concatenation error. Multi-turn recall then succeeded
+(`What is my project called?` → `Your project is called MiniGPT.`). A 53,037-character
+prompt was also summarized successfully; the configured input budget is 32,768 tokens
+with rejection (not silent truncation) above that limit.
+
+**HumanEval/MBPP comparison: not measured.** The local macOS sandbox remains blocked
+by the outer environment's permission boundary, and the benchmark script requires a
+working no-network sandbox plus CUDA inference on Linux. No pass@1 values or gains are
+reported. Run `scripts/benchmark_run_fix.py` on a CUDA Linux host with bubblewrap and
+model weights; it writes paired baseline/run-and-fix counts to
 `results/run_fix_benchmark.json`.
 
 ## Stage 7: Qwen Coder reduced-over-refusal fine-tune

@@ -27,6 +27,15 @@ The requested local HumanEval/MBPP candidate sample could not be run in this env
 | [BAAI/TACO](https://huggingface.co/datasets/BAAI/TACO) | Competitive-programming problem statements, human reference Python solutions, and stdin/stdout examples. Only its `train` split is used. The builder records each row's `source` and source URL. It rejects HackerRank rows because the TACO card explicitly says their rights are unknown. | TACO repository declares Apache 2.0 and says its content includes MIT-licensed and CC BY 4.0 web-crawled material. Keep TACO attribution and row source metadata; source-specific license status can vary. The card identifies HackerEarth content as Description2Code under MIT, with copyright not specified. The builder does not claim every underlying submission has an identical license. |
 | `data/sft/code_safety_train.jsonl` | Project-authored safe local security coding, offline reverse-engineering, permitted scraping, and hard-line refusal examples. | Project MIT license. Human-authored; not model-generated. |
 
+## Stage 7.5 behavior data
+
+| Source | Use and provenance | License treatment |
+|---|---|---|
+| `data/behavior/train.jsonl`, `data/behavior/eval.jsonl` | Deterministically generated, project-authored prompts and reference answers for formatting/turn independence, arithmetic and object state, constraints and text grounding, historical persona, and identity/privacy. Eval rows are held out by template index within each rule. | Project MIT license. No model outputs are used. |
+| Stage 7 replay rows selected from `data/sft/train.jsonl` | General instruction replay from [OpenAssistant/oasst1](https://huggingface.co/datasets/OpenAssistant/oasst1), plus available project-authored coding/safety examples; each row retains its source metadata. | The oasst1 dataset card declares Apache-2.0. Project-authored rows are MIT. Replay count and mix are recorded in `data/behavior/stats.json`. |
+
+Behavior SFT uses no closed-model outputs. The local source files currently provide 75 general replay examples and 11 coding replay examples (30% replay overall); see the generated stats for the exact split. The generated test set is separate from training and is scored only with deterministic rule verifiers.
+
 The code data builder requires syntactically valid Python. When a row supplies
 stdin/stdout tests, every test case must pass inside a no-network subprocess with
 CPU, memory, timeout, file-size, and file-descriptor limits. If the OS sandbox is
